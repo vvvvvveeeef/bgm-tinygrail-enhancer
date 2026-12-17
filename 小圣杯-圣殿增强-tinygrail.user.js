@@ -2,7 +2,7 @@
 // @name         小圣杯 · 圣殿增强（TinyGrail 站内版）
 // @namespace    tgs.temple.tinygrail
 // @version      1.0.0
-// @description  在 tinygrail.com「我的资产 → 圣殿」页签上加上：折叠工具条 / 等级筛选（Lv + ST1/ST2/ST3）/ 受损排序 / 显示贡献 / 贡献排序 / 精炼排序 / 等级信息面板 / 一键补塔 / 一键献祭 / 显示幻想乡 / 幻想乡排序 / 详情展开（打开单座圣殿自动展开更多操作并隐藏拆除）/ 刷新 / 圣殿搜索；「星光碎片」选目标弹窗加多选批量充能（预览可补点数与目标塔缺口）/ 角色等级（Lv + ST1/ST2/ST3）/ 价格筛选
+// @description  在 tinygrail.com「我的资产 → 圣殿」页签上加上：折叠工具条 / 等级筛选（Lv + ST1/ST2/ST3）/ 受损排序 / 显示贡献 / 贡献排序 / 精炼排序 / 等级信息面板 / 一键补塔 / 一键献祭 / 显示幻想乡 / 幻想乡排序 / 详情展开（打开单座圣殿自动展开更多操作并隐藏拆除）/ 刷新 / 圣殿搜索；「星光碎片」选目标弹窗加多选批量充能（预览可补点数与目标塔缺口）/ 角色等级（Lv + ST1/ST2/ST3）/ 现价（Current）与价格排序 / 点击角色名看角色详情
 // @author       wuych
 // @match        https://tinygrail.com/*
 // @match        https://www.tinygrail.com/*
@@ -29,7 +29,7 @@
   window.__tgsxTemple = true;
 
   /* ================= 0. 常量 ================= */
-  var VERSION = '20261215d';
+  var VERSION = '20261215e';
   var API = 'https://tinygrail.com/api/';
   var CHUNK = 500;              /* 一次拉 500 条：稳妥，翻页偏移不会错位 */
   var MAX_PAGES = 60;           /* 安全上限：3 万座 */
@@ -946,6 +946,25 @@
     return n.toFixed(2);
   }
 
+  /* 现价取持股条目的 Current（站点「角色详细信息 / 卡片」里的现价也是它）。
+     不能取 Price：那是底价/竞拍参考 —— 实测我 8930 条持股里 94 条 Price 压根是 0
+     （维夏 / 猪猪侠 / 帝晃…），8031 条与 Current 不一致；拿它当现价既把 0 排到最前，
+     显示的也不是现价。缺失就返回 null（未知价，不冒充 0 元）。 */
+  function popPriceOf(it) {
+    if (!it) return null;
+    var c = Number(it.Current);
+    return isFinite(c) && c > 0 ? c : null;
+  }
+
+  /* 点星光碎片弹窗里的角色名 → 打开站点自己的角色详情（角色交易盒）：
+     站点在 RakuenHome 里监听 window message「openCharacterModal」，这是外部唯一能调起它的口子。 */
+  function openCharDetail(cid) {
+    cid = Number(cid);
+    if (!cid || !isFinite(cid)) return false;
+    try { window.postMessage({ type: 'openCharacterModal', characterId: cid }, '*'); return true; }
+    catch (e) { return false; }
+  }
+
   /* 我的持股全量（chara/user/chara/{我}/{页}/2000）：
      先取第 1 页拿到 TotalItems，其余页 4 路并发拉（原来是一页等一页），
      最后按页号顺序拼好去重；单页偶发失败重试一次，失败两次就整体失败。 */
@@ -1070,10 +1089,14 @@
     }
     if (pop.priceSort) {
       var pack = [];
-      for (var j = 0; j < arr.length; j++) pack.push({ it: arr[j], i: j });
+      for (var j = 0; j < arr.length; j++) pack.push({ it: arr[j], i: j, p: popPriceOf(arr[j]) });
       pack.sort(function (x, y) {
-        var a = Number(x.it.Price) || 0, b = Number(y.it.Price) || 0;
-        if (a !== b) return pop.priceSort > 0 ? a - b : b - a;
+        /* 没价（null）的一律沉到末尾，别混在低价里冒充 0 元 */
+        if (x.p === null || y.p === null) {
+          if (x.p === null && y.p === null) return x.i - y.i;
+          return x.p === null ? 1 : -1;
+        }
+        if (x.p !== y.p) return pop.priceSort > 0 ? x.p - y.p : y.p - x.p;
         return x.i - y.i;
       });
       arr = pack.map(function (o) { return o.it; });
@@ -1666,6 +1689,17 @@
       if (chk.disabled !== (amt <= 0)) chk.disabled = amt <= 0;
       if (row.classList.contains('tgsx-row-sel') !== checked) row.classList.toggle('tgsx-row-sel', checked);
 
+      /* 角色名做成可点的：点名字看角色详情（角色交易盒），不触发整行的「选为消耗目标」 */
+      var nm = row.querySelector('.tgsx-popname');
+      if (!nm) {
+        var spans = row.querySelectorAll('span');
+        for (var s = 0; s < spans.length; s++) {
+          if (/^#\d+「/.test(String(spans[s].textContent || '').trim())) { nm = spans[s]; break; }
+        }
+        if (nm) nm.classList.add('tgsx-popname');
+      }
+      if (nm && !nm.title) nm.title = '点击名字查看角色详情';
+
       var target = null;
       var nodes = row.querySelectorAll('div');
       for (var k = 0; k < nodes.length; k++) {
@@ -1679,9 +1713,10 @@
         sp.className = 'tgsx-sfp';
         target.appendChild(sp);
       }
-      var txt = '₵ ' + fmtPrice(it.Price);
+      var price = popPriceOf(it);
+      var txt = price === null ? '₵ —' : ('₵ ' + fmtPrice(price));
       if (sp.textContent !== txt) sp.textContent = txt;
-      sp.title = '现价 ₵' + (Number(it.Price) || 0).toFixed(2) +
+      sp.title = (price === null ? '现价暂无（Current 缺失）' : ('现价 ₵' + price.toFixed(2))) +
         ' · 持股 ' + fmt(it.UserTotal) + ' · 可用 ' + fmt(it.UserAmount) +
         ' · 固产 ' + fmt(it.Sacrifices);
 
@@ -1717,6 +1752,22 @@
       cs.__tgsxClickBound = true;
       cs.addEventListener('click', function (e) {
         var el = e.target;
+        /* 点角色名：打开角色详情（角色交易盒），拦住站点行上的 onClick（否则会打开单个充能弹窗）。
+           名字 span 还没打上 .tgsx-popname 时按文本「#id「名字」」兜底认。 */
+        var nm = el && el.closest ? el.closest('.tgsx-popname') : null;
+        if (!nm && el && el.closest) {
+          var sp = el.closest('span');
+          if (sp && /^#\d+「/.test(String(sp.textContent || '').trim())) nm = sp;
+        }
+        if (nm) {
+          var rowName = nm.closest('[data-character-id]');
+          if (rowName) {
+            e.stopPropagation();
+            e.preventDefault();
+            openCharDetail(rowName.getAttribute('data-character-id'));
+            return;
+          }
+        }
         if (!el || !el.classList || !el.classList.contains('tgsx-popchk')) return;
         /* 捕获阶段截住：不让事件冒到站点行上的 onClick（否则会打开单个充能弹窗） */
         e.stopPropagation();
@@ -3536,6 +3587,9 @@
       '.tgsx-sfbar .tgsx-sfb-lv.off{opacity:.4;}',
       '.tgsx-sfbar .tgsx-sfb-note{font-size:10px;color:#bbb;padding:4px 6px;}',
       '.tgsx-sfp{margin-left:8px;color:#b07a20;font-weight:600;}',
+      '.tgsx-popname{cursor:pointer;text-decoration:underline dotted rgba(240,145,153,.8);text-underline-offset:3px;}',
+      '.tgsx-popname:hover{color:#e95690;text-decoration-style:solid;}',
+      'html[data-theme="dark"] .tgsx-popname:hover{color:#ff9ab0;}',
       'html[data-theme="dark"] .tgsx-sfbar .tgsx-sfb-btn{background:rgba(255,255,255,.08);color:#c9c9d4;}',
       'html[data-theme="dark"] .tgsx-sfbar .tgsx-sfb-btn.on{background:#c4566a;color:#fff;}',
       'html[data-theme="dark"] .tgsx-sfbar .tgsx-sfb-pop{background:#24262e;border-color:#3a3d47;color:#ddd;}',
@@ -3783,7 +3837,10 @@
   window.__tgsx.loadMine = loadMine;
   window.__tgsx.popPayload = popPayload;
   window.__tgsx.mineFiltered = mineFiltered;
+  window.__tgsx.popPriceOf = popPriceOf;
+  window.__tgsx.openCharDetail = openCharDetail;
   window.__tgsx.decoratePop = decoratePop;
+  window.__tgsx.decoratePopRows = decoratePopRows;
   window.__tgsx.popActive = popActive;
   window.__tgsx.kickPopReload = kickPopReload;
   window.__tgsx.version = VERSION;
