@@ -1,8 +1,10 @@
 // ==UserScript==
 // @name         小圣杯 · 圣殿增强（TinyGrail 站内版）
 // @namespace    tgs.temple.tinygrail
-// @version      1.0.1
-// @description  在 tinygrail.com「我的资产 → 圣殿」页签上加上：折叠工具条 / 等级筛选（Lv + ST1/ST2/ST3）/ 受损排序 / 显示贡献 / 贡献排序 / 精炼排序 / 等级信息面板 / 一键补塔 / 一键献祭 / 显示幻想乡 / 幻想乡排序 / 详情展开（打开单座圣殿自动展开更多操作并隐藏拆除）/ 刷新 / 圣殿搜索；「星光碎片」选目标弹窗加多选批量充能（预览可补点数与目标塔缺口）/ 角色等级（Lv + ST1/ST2/ST3）/ 现价（Current）与价格排序 / 点击角色名看角色详情
+// @version      20261217b
+// @updateURL    https://cdn.jsdelivr.net/gh/vvvvvveeeef/bgm-tinygrail-enhancer@main/%E5%B0%8F%E5%9C%A3%E6%9D%AF-%E5%9C%A3%E6%AE%BF%E5%A2%9E%E5%BC%BA-tinygrail.user.js
+// @downloadURL  https://cdn.jsdelivr.net/gh/vvvvvveeeef/bgm-tinygrail-enhancer@main/%E5%B0%8F%E5%9C%A3%E6%9D%AF-%E5%9C%A3%E6%AE%BF%E5%A2%9E%E5%BC%BA-tinygrail.user.js
+// @description  在 tinygrail.com「我的资产 → 圣殿」页签上加上：折叠工具条 / 等级筛选（Lv + ST1/ST2/ST3）/ 受损排序 / 显示贡献 / 贡献排序 / 精炼排序 / 等级信息面板 / 一键补塔 / 一键献祭 / 显示幻想乡 / 幻想乡排序 / 详情展开（打开单座圣殿自动展开更多操作并隐藏拆除）/ 刷新 / 圣殿搜索；站内用星光碎片 / 虚空道标 / 混沌魔方 / 星之力 / 精炼 / 献祭 / 拆除改动圣殿后自动清缓存并温和刷新（原卡片就地改数，不闪不跳滚动）；「星光碎片」选目标弹窗加多选批量充能（预览可补点数与目标塔缺口）/ 角色等级（Lv + ST1/ST2/ST3）/ 现价（Current）与价格排序 / 点击角色名看角色详情；「资产记录」弹窗的我的买单 / 我的卖单显示我的委托价与现价、按我的价格排序、统计超过 n 天的笔数与冻结资金 / 股数，并支持一键撤回
 // @author       wuych
 // @match        https://tinygrail.com/*
 // @match        https://www.tinygrail.com/*
@@ -29,7 +31,7 @@
   window.__tgsxTemple = true;
 
   /* ================= 0. 常量 ================= */
-  var VERSION = '20261215e';
+  var VERSION = '20261217b';
   var API = 'https://tinygrail.com/api/';
   var CHUNK = 500;              /* 一次拉 500 条：稳妥，翻页偏移不会错位 */
   var MAX_PAGES = 60;           /* 安全上限：3 万座 */
@@ -98,6 +100,12 @@
     fixOn: false,            /* 一键补塔进行中：列表只显示该等级下受损的塔（按受损度排序） */
     fixPending: false,
     sacPending: false,
+
+    mutTime: 0,              /* 站内操作（星光碎片/道标/魔方/星之力/精炼/献祭/拆除…）成功改动了固定资产 → 待刷新时刻 */
+    mutT: null,              /* 防抖定时器句柄 */
+    shownPage: 1,            /* 最近一次切片回放给站点的页码（温和刷新时按这一页对照） */
+    silentReload: false,     /* 变更后重拉：拉齐后不点分页器重排，改为就地改数 */
+    servedMap: null,         /* 上次回放给站点的那页条目对象（cid → 对象引用） */
 
     st: { map: null, time: 0, loading: false, q: [], failT: 0 },   /* 退市名单：角色Id → ZeroCount(1/2/3) */
     hold: { key: '', items: null, time: 0, loading: false, q: [], failT: 0 },  /* 面板/批量用的全量持股缓存 */
@@ -362,7 +370,11 @@
       return;
     }
     state.username = username;
-    if (state.full && state.full.key === username) { flushKickWaiters(); return; }
+    if (state.full && state.full.key === username) {
+      state.silentReload = false;
+      flushKickWaiters();
+      return;
+    }
     if (state.fetching) return;
 
     state.fetching = true;
@@ -373,6 +385,7 @@
     var guard = setTimeout(function () {
       if (!state.fetching) return;
       state.fetching = false;
+      state.silentReload = false;
       setHint('全部圣殿加载超时，点「↻ 刷新」重试');
       refreshBar();
       flushKickWaiters();
@@ -382,6 +395,7 @@
       clearTimeout(guard);
       state.fetching = false;
       if (!ok) {
+        state.silentReload = false;
         setHint('全部圣殿加载失败，点「↻ 刷新」重试');
         refreshBar();
         flushKickWaiters(false);
@@ -392,6 +406,8 @@
       refreshBar();
       if (state.lvOpen) renderLvPop();
       flushKickWaiters();
+      var silent = state.silentReload;
+      state.silentReload = false;
       if (state.search) {
         /* 加载期间用户已经在输入框里输过词 → 用新数据重新判定一次 */
         applySearch();
@@ -399,7 +415,7 @@
       }
       /* 刚才那次请求如果已经被我们自己的数据服务过（served 增加），
          就不用再点一次分页器重排 —— 页面已经是排好的了 */
-      if (needData() && (state.served || 0) === servedBefore) reloadList();
+      if (!silent && needData() && (state.served || 0) === servedBefore) reloadList();
     });
   }
 
@@ -518,6 +534,107 @@
     return Number(v) || 0;
   }
 
+  /* ================= 5.5 站内操作改了固定资产 → 全量缓存作废并重刷 =================
+     列表（state.full）是「全量拉齐 → 本地排序 / 筛选 → 按页切片」回放给站点的：
+     站内用星光碎片 / 虚空道标 / 混沌魔方 / 星之力 / 精炼 / 献祭 / 拆除 / 闪光结晶 /
+     鲤鱼之眼改过某座塔后，站点自己再拉 chara/user/temple 时若仍命中旧缓存，
+     卡片就「显示不变」。这里在站点 $.ajax 外包一层：这些 POST 接口成功（State===0）
+     就立刻清掉本地缓存，并把列表重新拉新重排。
+     我们自己的 apiPost（批量充能 / 一键补塔 / 一键献祭）带 __tgsxBypass，不走这里。 */
+  var MUT_RE = /(?:^|\/)(?:magic\/(?:stardust2?|guidepost|fisheye|starbreak|chaos|refine\/v2)\/|chara\/(?:sacrifice\/|star\/\d+|temple\/destroy\/|init\/))/;
+
+  function templeMutPath(url) {
+    url = String(url || '');
+    var q = url.indexOf('?');
+    if (q >= 0) url = url.slice(0, q);
+    return MUT_RE.test(url);
+  }
+
+  /* 委托变动（下单 / 撤单）：chara/bid/{cid}/{price}/{amount}、chara/bid/cancel/{id}、chara/ask/... */
+  var ORDER_MUT_RE = /(?:^|\/)chara\/(?:bid|ask)\//;
+  function orderMutPath(url) {
+    url = String(url || '');
+    var q = url.indexOf('?');
+    if (q >= 0) url = url.slice(0, q);
+    return ORDER_MUT_RE.test(url);
+  }
+
+  function anyDialogOpen() {
+    try { return !!document.querySelector('dialog[open], .modal-open'); } catch (e) { return false; }
+  }
+
+  function onTempleMutated(url) {
+    state.full = null;                 /* 列表缓存作废：下一次请求会重新拉全量再切片 */
+    invalidateHold();                  /* 持股 / 星光碎片弹窗缓存一并作废（股数被消耗或获得） */
+    clearLvInfoCache();                /* 角色总股 / 等级也会跟着变 */
+    if (pop.temple) {
+      pop.temple.assets = null;
+      pop.temple.sacrifices = null;
+      pop.temple.time = 0;
+      pop.temple.failT = 0;
+    }
+    state.mutTime = Date.now();
+    if (state.mutT) clearTimeout(state.mutT);
+    state.mutT = setTimeout(function () {
+      state.mutT = null;
+      refreshAfterMut();
+    }, 450);
+    refreshBar();
+  }
+
+  /* 站内操作成功后：
+     - 有弹窗开着（结果提示 / 详情 / 选目标…）时先不动列表 —— 点分页器或开详情卡会干扰弹窗，
+       等弹窗关掉后由 sync() 再进来重刷（站点关详情自己也会重取，那时缓存已空 → 自然是新数据）；
+     - 没弹窗就直接重拉全量 + 分页器来回一次，把新固产 / 献祭值 / 精炼写回卡片。 */
+  function refreshAfterMut() {
+    if (!state.mutTime) return;
+    if (!needData()) { state.mutTime = 0; return; }
+    if (state.fetching) return;
+    if (anyDialogOpen()) return;
+    if (!state.username) return;
+    state.mutTime = 0;
+    /* 温和刷新：拉齐后直接就地改卡片上的数字，不点分页器/不开详情（整页重渲染会闪） */
+    state.silentReload = true;
+    kickLoad(state.username, function (ok) {
+      if (!ok) return;
+      var patched = patchTempleCards();
+      decorate();
+      if (!patched) reloadList();
+    });
+  }
+
+  /* 包一层 $.ajax：只旁听（不改原调用返回值 / 回调），命中变更接口且返回 State===0 才动手 */
+  function hookMutWatch($) {
+    if (!$ || typeof $.ajax !== 'function' || $.ajax.__tgsxMutWatch) return;
+    var orig = $.ajax;
+    function watched(opt) {
+      var jq = orig.apply(this, arguments);
+      try {
+        if (!opt || typeof opt !== 'object' || opt.__tgsxBypass) return jq;
+        var typ = String(opt.type || opt.method || 'GET').toUpperCase();
+        if (typ !== 'POST' && typ !== 'PUT' && typ !== 'DELETE') return jq;
+        var isTemple = templeMutPath(opt.url);
+        var isOrder = !isTemple && orderMutPath(opt.url);
+        if (!isTemple && !isOrder) return jq;
+        if (jq && typeof jq.done === 'function') {
+          jq.done(function (d) {
+            try {
+              var res = d;
+              if (typeof res === 'string') { try { res = JSON.parse(res); } catch (e2) { res = null; } }
+              if (res && res.State === 0) {
+                if (isTemple) onTempleMutated(String(opt.url || ''));
+                else invalidateLogOrderCache();
+              }
+            } catch (e3) { }
+          });
+        }
+      } catch (e) { }
+      return jq;
+    }
+    watched.__tgsxMutWatch = true;
+    try { $.ajax = watched; } catch (e2) { }
+  }
+
   function interceptActive() {
     return !!(state.dmg || state.sfSort || state.rf || state.blSort ||
       state.lvl !== 0 || state.fixOn || state.searchApplied);
@@ -551,6 +668,21 @@
         ItemsPerPage: 24, Items: [], Context: null
       }
     };
+  }
+
+  /* 记住上次返回给站点的这一页条目对象：站点把它们直接放进自己的 data.items（同一引用），
+     温和刷新时就地改这些对象 → 之后再点卡片开详情，拿到的也是新数值（不是旧快照） */
+  function rememberServed(json) {
+    try {
+      var items = json && json.Value && json.Value.Items;
+      if (!items || !items.length) return;
+      var map = {};
+      for (var i = 0; i < items.length; i++) {
+        var id = cidOf(items[i]);
+        if (id) map[id] = items[i];
+      }
+      state.servedMap = map;
+    } catch (e) { }
   }
 
   /* ================= 5. 拦截 chara/user/temple（jQuery 传输层） ================= */
@@ -617,12 +749,14 @@
             if (done) return;
             done = true;
             if (timer) { clearTimeout(timer); timer = null; }
+            rememberServed(json);
             complete(200, 'OK', { json: json || emptyPayload() });
           }
 
           /* 数据已经在手上 → 立刻切片返回，页面零等待 */
           if (state.full && state.full.key === username) {
             state.landed = true;
+            state.shownPage = page;
             finish(buildPayload(page));
             return;
           }
@@ -637,6 +771,7 @@
             }
             state.served = (state.served || 0) + 1;
             state.landed = true;
+            state.shownPage = page;
             finish(buildPayload(page));
           });
 
@@ -661,6 +796,7 @@
   function hookJQ($) {
     if (!$) return;
     installTransport($);
+    hookMutWatch($);
   }
 
   (function installJQHook() {
@@ -765,6 +901,128 @@
       }
     }
     return modalReload();
+  }
+
+  /* ---------- 温和刷新：按新数据就地改当前屏幕上的卡片（不重建 DOM、不闪、不滚回顶部） ----------
+     原来变更后走 reloadList()（分页器 next→prev 或开详情再关），站点会把整张网格重建两三次，
+     还会 scrollToTop，视觉上就是一闪 + 列表抖动。
+     做法：新全量到手后，找出当前页那批卡片（同一批 CharacterId）：
+       1) 逐张就地改 data-assets / data-sacrifices / data-level、
+          #tg-temple-level（精炼后 +N）、#tg-temple-progress 的「A / S」文字与进度条、
+          星之力 title、底部的 Rate 文案；
+       2) 排序变了只移动已有节点（appendChild 不重建），图片/事件都不重来；
+       3) 只有卡片集合都变了（如受损排序里修好的塔被挤出本页）才返回 false → 调用方退回 reloadList()。 */
+  function fmtRate(n) {
+    n = Number(n);
+    if (!isFinite(n)) n = 0;
+    var neg = n < 0;
+    var parts = Math.abs(n).toFixed(2).split('.');
+    var frac = parts[1].replace(/0+$/, '');
+    return (neg ? '-' : '') + fmt(parts[0]) + (frac ? '.' + frac : '');
+  }
+
+  function patchTempleCard(t, it) {
+    if (!t || !it) return false;
+    var a = Math.round(Number(it.Assets) || 0);
+    var s = Math.round(Number(it.Sacrifices) || 0);
+    var lv = Number(it.Level) || 0;
+    var rf = Number(it.Refine) || 0;
+    var sf = Number(it.StarForces) || 0;
+    try {
+      t.setAttribute('data-assets', String(it.Assets == null ? a : it.Assets));
+      t.setAttribute('data-sacrifices', String(it.Sacrifices == null ? s : it.Sacrifices));
+      t.setAttribute('data-level', String(it.Level == null ? lv : it.Level));
+      if (it.Name != null) t.setAttribute('data-name', String(it.Name));
+    } catch (e) { }
+
+    var lvEl = t.querySelector('#tg-temple-level');
+    if (lvEl) setText(lvEl, rf > 0 ? '+' + rf : String(lv));
+
+    var prog = t.querySelector('#tg-temple-progress');
+    if (prog) {
+      var txt = null;
+      var nodes = prog.querySelectorAll('div');
+      for (var i = 0; i < nodes.length; i++) {
+        if (nodes[i].id === 'tg-progress-bar') break;
+        if (!nodes[i].querySelector('div')) { txt = nodes[i]; break; }
+      }
+      if (txt) setText(txt, fmt(a) + ' / ' + fmt(s));
+      var bar = prog.querySelector('#tg-progress-bar');
+      if (bar) {
+        var mx = s || 1;
+        var pct = Math.min(Math.max(a / mx * 100, 0), 100);
+        try {
+          bar.setAttribute('data-value', String(a));
+          bar.setAttribute('data-max', String(s));
+        } catch (e2) { }
+        var fill = bar.querySelector('div');
+        if (fill && fill.style) fill.style.width = pct + '%';
+      }
+    }
+
+    var star = t.querySelector('#tg-temple-star-forces');
+    if (star) { try { star.setAttribute('title', '已贡献星之力: ' + fmt(sf)); } catch (e3) { } }
+
+    var bt = t.querySelector('#tg-temple-bottom-text');
+    if (bt) setText(bt, '+' + fmtRate(it.Rate));
+    return true;
+  }
+
+  function patchTempleCards() {
+    var full = state.full;
+    if (!full || !full.itemMap) return false;
+    var grid = activeGrid();
+    if (!grid) return false;
+    var cards = templeCards();
+    var mine = [];
+    for (var i = 0; i < cards.length; i++) {
+      if (cards[i].grid === grid) mine.push(cards[i]);
+    }
+    if (!mine.length) return false;
+
+    var list = dataset();
+    if (!list || !list.length) return false;
+    var size = 24;
+    var pages = Math.max(1, Math.ceil(list.length / size));
+    var page = parseInt(state.shownPage, 10) || 1;
+    page = clamp(page, 1, pages);
+    var slice = list.slice((page - 1) * size, page * size);
+    if (!slice.length || slice.length !== mine.length) return false;
+
+    var byCid = {};
+    for (var j = 0; j < mine.length; j++) {
+      var cid0 = mine[j].t.getAttribute('data-character-id');
+      if (cid0 == null || byCid[cid0]) return false;
+      byCid[cid0] = mine[j];
+    }
+    for (var k = 0; k < slice.length; k++) {
+      if (!byCid[cidOf(slice[k])]) return false;
+    }
+
+    var sameOrder = true;
+    for (var m = 0; m < slice.length; m++) {
+      if (cidOf(slice[m]) !== mine[m].t.getAttribute('data-character-id')) { sameOrder = false; break; }
+    }
+    for (var n = 0; n < slice.length; n++) {
+      var fresh = slice[n];
+      var c = byCid[cidOf(fresh)];
+      /* 站点闭包里握着的旧对象同步改掉（开详情 / 后续操作读到新值） */
+      var old = state.servedMap && state.servedMap[cidOf(fresh)];
+      if (old && old !== fresh) {
+        try {
+          var keys = ['Assets', 'Sacrifices', 'Level', 'Refine', 'StarForces', 'Rate',
+            'CharacterLevel', 'ZeroCount', 'Name', 'UserId', 'Id', 'CharacterId'];
+          for (var q = 0; q < keys.length; q++) {
+            if (fresh[keys[q]] !== undefined) old[keys[q]] = fresh[keys[q]];
+          }
+        } catch (e4) { }
+      }
+      patchTempleCard(c.t, fresh);
+      if (!sameOrder) {
+        try { grid.appendChild(c.wrap); } catch (e) { }
+      }
+    }
+    return true;
   }
 
   /* ================= 7. 幻想乡（blueleaf）持股 ================= */
@@ -3500,6 +3758,887 @@
     }
   }
 
+  /* ================= 9.9 资金日志（我的买单 / 我的卖单）增强 =================
+     站点「资产记录」弹窗（#tg-user-assets-log）里：
+       我的买单 / 我的卖单 列表（chara/bids|asks/0/{页}/{每页}）每行只有角色行情和数量，
+       没有「我的委托价 / 委托 ID / 挂单时间」。
+     做法：
+       · 工具栏插在 #tg-user-assets-log 外面（同级的 contentContainer 里），不随站点整块重渲染被清掉；
+       · 挂单列表全量（分页 200 并发 4）→ 去重 cid → chara/user/{cid} 的 Bids/Asks 明细
+         （{Id, Price, Amount, Begin, Type}）→ 按「数量」对到每一行，显示我的价 + 现价；
+       · 超过 n 天（默认 3，可改）的笔数与冻结资金（买单 Price×Amount）/ 冻结股数（卖单 Amount）；
+       · 按我的委托价排序（只移动已有 li，不重建 DOM）；
+       · 一键撤回超过 n 天的挂单（POST chara/bid/cancel/{Id} | chara/ask/cancel/{Id}），逐笔提交并统计成功/失败。 */
+  var LOG_ROW_TTL = 20 * 1000;
+  var LOG_DET_TTL = 10 * 60 * 1000;    /* 我的挂单明细（委托价 / 挂单时间）基本不变，缓存久一点：翻页不重拉 */
+  var LOG_STAT_TTL = 5 * 60 * 1000;    /* 统计结果缓存：第一次统计完，翻页 / 切出再切回直接复用 */
+  var LOG_DET_MAX = 4;
+  var LOG_DAYS_LS = 'tgsx_log_days_v1';
+
+  var log = {
+    mode: '',                /* '' | 'bid' | 'ask' */
+    days: (function () {
+      var n = parseInt(lsGet(LOG_DAYS_LS, '3'), 10);
+      return isFinite(n) && n >= 0 ? Math.min(365, n) : 3;
+    })(),
+    sortBy: { bid: 0, ask: 0 },   /* 0 原序 / 1 低→高 / -1 高→低 */
+    rows: {
+      bid: { items: null, time: 0, loading: false, q: [], failT: 0 },
+      ask: { items: null, time: 0, loading: false, q: [], failT: 0 }
+    },
+    info: { bid: {}, ask: {} },   /* mode -> cid -> { current, name } */
+    det: {},                      /* cid -> { v, time, loading, q, failT } */
+    detQ: [],
+    detRun: 0,
+    allOrders: [],
+    oldOrders: [],
+    statText: '',
+    statReady: false,
+    statFail: false,
+    statCache: { bid: null, ask: null },  /* mode -> { time, days, text, all, old } 第一次统计完的结果缓存 */
+    statBusy: '',                         /* 正在统计的 mode */
+    dirty: false,                         /* 挂单在别处变动过 → 下次 sync 强制重算 */
+    gen: 0,
+    canceling: false,
+    msg: '',
+    msgT: 0,
+    msgTm: null,
+    daysT: null,
+    ordSeq: 0,
+    bar: null
+  };
+
+  function logEl(tag, cls, txt) {
+    var e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (txt != null) e.textContent = txt;
+    return e;
+  }
+
+  function fmtMoney(n) {
+    n = Number(n) || 0;
+    var r = Math.round(n * 100) / 100;
+    try { return r.toLocaleString('en-US', { maximumFractionDigits: 2 }); }
+    catch (e) { return String(r); }
+  }
+
+  function logAgo(ms) {
+    if (!ms) return '';
+    var sec = Math.max(0, (Date.now() - ms) / 1000);
+    if (sec < 60) return '刚刚';
+    if (sec < 3600) return Math.floor(sec / 60) + '分钟前';
+    if (sec < 86400) return Math.floor(sec / 3600) + '小时前';
+    return Math.floor(sec / 86400) + '天前';
+  }
+
+  function logBeginMs(o) {
+    if (o.__tgsxMs === undefined) {
+      var t = o.Begin ? Date.parse(o.Begin) : NaN;
+      o.__tgsxMs = isFinite(t) ? t : 0;
+    }
+    return o.__tgsxMs;
+  }
+
+  function logOrderOld(o, now, days) {
+    var b = logBeginMs(o);
+    return b > 0 && (now - b) > (Number(days) || 0) * 86400000;
+  }
+
+  /* 当前页签：只在「资产记录」弹窗的 4 个 tab 里认「我的买单 / 我的卖单」 */
+  function logActiveTab() {
+    var root = document.getElementById('tg-user-assets-log');
+    if (!root) return null;
+    var btns = root.querySelectorAll('#tg-tabs-nav button');
+    for (var i = 0; i < btns.length; i++) {
+      var cls = String(btns[i].className || '');
+      if (cls.indexOf('border-transparent') >= 0) continue;
+      var txt = String(btns[i].textContent || '').trim();
+      if (txt === '我的买单') return { root: root, mode: 'bid', btn: btns[i] };
+      if (txt === '我的卖单') return { root: root, mode: 'ask', btn: btns[i] };
+    }
+    return { root: root, mode: '', btn: null };
+  }
+
+  function logBarUpdate(bar, mode) {
+    if (!bar || !mode) return;
+    var title = bar.querySelector('.tgsx-log-mode');
+    if (title) setText(title, mode === 'bid' ? '我的买单' : '我的卖单');
+    var sortBtn = bar.querySelector('[data-act="sort"]');
+    if (sortBtn) {
+      var s = log.sortBy[mode] || 0;
+      setText(sortBtn, s === 0 ? '价格排序' : (s > 0 ? '价格 ↑' : '价格 ↓'));
+      var onNow = s !== 0;
+      if (sortBtn.classList.contains('on') !== onNow) sortBtn.classList.toggle('on', onNow);
+    }
+    var dayIn = bar.querySelector('#tgsx-log-days-input');
+    if (dayIn && document.activeElement !== dayIn && String(dayIn.value) !== String(log.days)) {
+      dayIn.value = String(log.days);
+    }
+    var stat = bar.querySelector('#tgsx-log-stat');
+    if (stat) setText(stat, log.statText || '');
+    var canc = bar.querySelector('[data-act="cancel"]');
+    if (canc) {
+      setText(canc, log.canceling ? '撤回中…' : (mode === 'bid' ? '一键撤回买单' : '一键撤回卖单'));
+      var dis = log.canceling || !log.statReady || log.statFail || !(log.oldOrders && log.oldOrders.length);
+      if (canc.classList.contains('disabled') !== !!dis) canc.classList.toggle('disabled', !!dis);
+    }
+    var msgEl = bar.querySelector('#tgsx-log-msg');
+    if (msgEl) {
+      var show = log.msg && (Date.now() - log.msgT < 12000) ? log.msg : '';
+      setText(msgEl, show);
+      var disp = show ? '' : 'none';
+      if (msgEl.style.display !== disp) msgEl.style.display = disp;
+    }
+  }
+
+  function logSetMsg(txt) {
+    log.msg = txt || '';
+    log.msgT = txt ? Date.now() : 0;
+    if (log.msgTm) { clearTimeout(log.msgTm); log.msgTm = null; }
+    if (txt) {
+      log.msgTm = setTimeout(function () {
+        log.msgTm = null;
+        if (Date.now() - log.msgT >= 8000) {
+          log.msg = ''; log.msgT = 0;
+          logBarUpdate(log.bar, log.mode);
+        }
+      }, 8400);
+    }
+    logBarUpdate(log.bar, log.mode);
+  }
+
+  function logBarEnsure(root) {
+    var bar = document.getElementById('tgsx-logbar');
+    var host = root.parentNode;
+    if (!bar || bar.parentNode !== host) {
+      if (bar && bar.parentNode) bar.parentNode.removeChild(bar);
+      bar = document.createElement('div');
+      bar.id = 'tgsx-logbar';
+      bar.className = 'tgsx-logbar';
+      var modeEl = logEl('span', 'tgsx-log-mode', '我的买单');
+      bar.appendChild(modeEl);
+
+      var sortBtn = logEl('span', 'tgsx-log-btn', '价格排序');
+      sortBtn.setAttribute('data-act', 'sort');
+      sortBtn.setAttribute('role', 'button');
+      sortBtn.title = '按我的委托价排序（点击切换：原序 → 低→高 → 高→低）';
+      sortBtn.addEventListener('click', function (e) {
+        try { e.stopPropagation(); } catch (e2) { }
+        logCycleSort();
+      });
+      bar.appendChild(sortBtn);
+
+      var daysWrap = logEl('span', 'tgsx-log-days');
+      daysWrap.appendChild(document.createTextNode('超 '));
+      var inp = document.createElement('input');
+      inp.id = 'tgsx-log-days-input';
+      inp.type = 'number';
+      inp.min = '0';
+      inp.max = '365';
+      inp.step = '1';
+      inp.value = String(log.days);
+      inp.title = '超过多少天的挂单计入统计与一键撤回（0 = 全部）';
+      inp.addEventListener('input', function () { scheduleLogDays(inp); });
+      inp.addEventListener('change', function () { logDaysInput(inp); });
+      daysWrap.appendChild(inp);
+      daysWrap.appendChild(document.createTextNode(' 天'));
+      bar.appendChild(daysWrap);
+
+      var stat = logEl('span', 'tgsx-log-stat', '统计中…');
+      stat.id = 'tgsx-log-stat';
+      stat.title = '翻页 / 切回本页签会直接复用缓存，点击这里可强制重新统计';
+      stat.style.cursor = 'pointer';
+      stat.addEventListener('click', function (e) {
+        try { e.stopPropagation(); } catch (e2) { }
+        logForceStat();
+      });
+      bar.appendChild(stat);
+
+      var canc = logEl('span', 'tgsx-log-btn danger', '一键撤回买单');
+      canc.setAttribute('data-act', 'cancel');
+      canc.setAttribute('role', 'button');
+      canc.addEventListener('click', function (e) {
+        try { e.stopPropagation(); } catch (e2) { }
+        openLogConfirm();
+      });
+      bar.appendChild(canc);
+
+      var msg = logEl('span', 'tgsx-log-msg', '');
+      msg.id = 'tgsx-log-msg';
+      msg.style.display = 'none';
+      bar.appendChild(msg);
+
+      host.insertBefore(bar, root);
+      log.bar = bar;
+    }
+    return bar;
+  }
+
+  function parseLogDays(v) {
+    var n = parseInt(v, 10);
+    if (!isFinite(n) || n < 0) n = 0;
+    if (n > 365) n = 365;
+    return n;
+  }
+
+  function logDaysInput(inp) {
+    if (!inp) return;
+    if (log.daysT) { clearTimeout(log.daysT); log.daysT = null; }
+    var v = parseLogDays(inp.value);
+    if (String(inp.value) !== String(v)) inp.value = String(v);
+    if (v === log.days) return;
+    log.days = v;
+    lsSet(LOG_DAYS_LS, String(v));
+    log.msg = ''; log.msgT = 0;
+    log.statCache = { bid: null, ask: null };
+    log.dirty = false;
+    if (log.mode) {
+      computeLogStats();
+      decorateLogRows(log.mode);
+    }
+  }
+
+  function scheduleLogDays(inp) {
+    if (log.daysT) clearTimeout(log.daysT);
+    log.daysT = setTimeout(function () {
+      log.daysT = null;
+      logDaysInput(inp);
+    }, 300);
+  }
+
+  function logCycleSort() {
+    var mode = log.mode;
+    if (!mode) return;
+    var cur = log.sortBy[mode] || 0;
+    log.sortBy[mode] = cur === 0 ? 1 : (cur === 1 ? -1 : 0);
+    logBarUpdate(log.bar, mode);
+    decorateLogRows(mode);
+  }
+
+  function parseLogQty(li) {
+    var txt = String(li.textContent || '');
+    var m = /数量[：:]\s*([\d,]+)/.exec(txt);
+    if (!m) return 0;
+    var n = parseInt(m[1].replace(/,/g, ''), 10);
+    return isFinite(n) ? n : 0;
+  }
+
+  function logRowCurrent(li, mode, cid) {
+    var inf = log.info[mode] && log.info[mode][cid];
+    if (inf && inf.current > 0) return inf.current;
+    var e = log.det[cid];
+    if (e && e.v && Number(e.v.Current) > 0) return Number(e.v.Current);
+    var badge = li.querySelector('.self-center');
+    var m = badge ? /₵\s*([\d,]+(?:\.\d+)?)/.exec(badge.textContent || '') : null;
+    if (m) {
+      var n = parseFloat(m[1].replace(/,/g, ''));
+      if (n > 0) return n;
+    }
+    return 0;
+  }
+
+  function logRowSortKey(row, mode) {
+    if (row.__tgsxAssignedFor !== mode) return null;
+    var arr = row.__tgsxAssigned;
+    if (!arr || !arr.length) return null;
+    var amt = 0, val = 0;
+    for (var i = 0; i < arr.length; i++) {
+      var a = Number(arr[i].Amount) || 0;
+      amt += a;
+      val += (Number(arr[i].Price) || 0) * a;
+    }
+    return amt > 0 ? val / amt : null;
+  }
+
+  function logApplyRowOrder(rows, desired) {
+    if (!rows.length) return;
+    var ul = rows[0].parentNode;
+    if (!ul) return;
+    for (var i = 0; i < rows.length; i++) {
+      if (rows[i].parentNode !== ul) return;
+    }
+    var cur = [];
+    for (var n = ul.firstElementChild; n; n = n.nextElementSibling) {
+      if (n.tagName === 'LI') cur.push(n);
+    }
+    if (cur.length === desired.length) {
+      var same = true;
+      for (i = 0; i < cur.length; i++) {
+        if (cur[i] !== desired[i]) { same = false; break; }
+      }
+      if (same) return;
+    }
+    for (i = 0; i < desired.length; i++) ul.appendChild(desired[i]);
+  }
+
+  function renderLogInfo(li, mode, cid, orders, loading, failed) {
+    var box = li.querySelector('.flex-1') || li;
+    var info = li.querySelector('.tgsx-log-info');
+    if (!info) {
+      info = document.createElement('div');
+      info.className = 'tgsx-log-info';
+      box.appendChild(info);
+    }
+    var now = Date.now();
+    var days = Number(log.days) || 0;
+    var current = logRowCurrent(li, mode, cid);
+    var list = orders || [];
+    var parts = [loading ? 'L' : '', failed ? 'F' : '', days, current || 0];
+    var hasOld = false;
+    for (var i = 0; i < list.length; i++) {
+      var o = list[i];
+      var old = logOrderOld(o, now, days);
+      if (old) hasOld = true;
+      parts.push([o.Id, o.Price, o.Amount, logBeginMs(o), old ? 1 : 0, logAgo(logBeginMs(o))].join(':'));
+    }
+    var sig = parts.join('|');
+    if (info.__tgsxSig === sig) {
+      if (li.classList.contains('tgsx-row-old') !== hasOld) li.classList.toggle('tgsx-row-old', hasOld);
+      return;
+    }
+    info.__tgsxSig = sig;
+    if (li.classList.contains('tgsx-row-old') !== hasOld) li.classList.toggle('tgsx-row-old', hasOld);
+    while (info.firstChild) info.removeChild(info.firstChild);
+
+    if (loading) {
+      info.appendChild(logEl('span', 'tgsx-log-ago', '实际委托价读取中…'));
+      if (current > 0) info.appendChild(logEl('span', 'tgsx-log-cur', '现价 ₵' + fmtPrice(current)));
+      return;
+    }
+    if (failed) {
+      info.appendChild(logEl('span', 'tgsx-log-err', '我的委托明细读取失败'));
+      if (current > 0) info.appendChild(logEl('span', 'tgsx-log-cur', '现价 ₵' + fmtPrice(current)));
+      return;
+    }
+    if (!list.length) {
+      info.appendChild(logEl('span', 'tgsx-log-ago', '我的委托明细暂无'));
+    } else {
+      info.appendChild(logEl('span', 'tgsx-log-ago', '我的价'));
+      for (var j = 0; j < list.length; j++) {
+        if (j > 0) info.appendChild(logEl('span', 'tgsx-log-ago', '/'));
+        var o2 = list[j];
+        var b = logBeginMs(o2);
+        var old2 = logOrderOld(o2, now, days);
+        var px = logEl('span', 'tgsx-log-px', '₵' + fmtPrice(o2.Price) + ' × ' + fmt(o2.Amount));
+        if (b > 0) px.setAttribute('title', '挂单时间：' + new Date(b).toLocaleString());
+        info.appendChild(px);
+        if (old2) info.appendChild(logEl('span', 'tgsx-log-old', '超' + days + '天'));
+        if (b > 0) info.appendChild(logEl('span', 'tgsx-log-ago', logAgo(b)));
+      }
+    }
+    if (current > 0) info.appendChild(logEl('span', 'tgsx-log-cur', '现价 ₵' + fmtPrice(current)));
+  }
+
+  function decorateLogRows(mode) {
+    var tab = document.getElementById(mode === 'bid' ? 'tg-my-bids-tab' : 'tg-my-asks-tab');
+    if (!tab) return;
+    var lis = tab.querySelectorAll('li[data-character-id]');
+    if (!lis.length) return;
+    var rows = [], i;
+    for (i = 0; i < lis.length; i++) {
+      if (lis[i].__tgsxOrd == null) lis[i].__tgsxOrd = (log.ordSeq = (log.ordSeq || 0) + 1);
+      rows.push(lis[i]);
+    }
+    var assignRows = rows.slice().sort(function (a, b) { return a.__tgsxOrd - b.__tgsxOrd; });
+    var groups = {}, cidOrder = [];
+    for (i = 0; i < assignRows.length; i++) {
+      var row = assignRows[i];
+      var cid = String(row.getAttribute('data-character-id') || '');
+      if (!cid) continue;
+      if (!groups[cid]) { groups[cid] = []; cidOrder.push(cid); }
+      groups[cid].push(row);
+    }
+    for (var gi = 0; gi < cidOrder.length; gi++) {
+      var c = cidOrder[gi];
+      var grow = groups[c];
+      var e = log.det[c];
+      var det = e && e.v;
+      if (!det) {
+        var failed = !!(e && !e.loading && e.failT && Date.now() < e.failT);
+        if (!e || (!e.loading && Date.now() >= (e.failT || 0))) {
+          ensureLogDetail(c, function () { if (log.mode === mode) scheduleSync(); });
+        }
+        for (var rr = 0; rr < grow.length; rr++) {
+          grow[rr].__tgsxAssigned = null;
+          grow[rr].__tgsxAssignedFor = mode;
+          renderLogInfo(grow[rr], mode, c, [], !failed, failed);
+        }
+        continue;
+      }
+      var sideArr = (mode === 'bid' ? det.Bids : det.Asks) || [];
+      var sorted = sideArr.slice().sort(function (a, b) {
+        return (Number(a.Id) || 0) - (Number(b.Id) || 0);
+      });
+      var used = {}, assigns = [];
+      for (rr = 0; rr < grow.length; rr++) {
+        var qty = parseLogQty(grow[rr]);
+        var pick = -1, k;
+        if (qty > 0) {
+          for (k = 0; k < sorted.length; k++) {
+            if (!used[sorted[k].Id] && Number(sorted[k].Amount) === qty) { pick = k; break; }
+          }
+        }
+        if (pick < 0) {
+          for (k = 0; k < sorted.length; k++) {
+            if (!used[sorted[k].Id]) { pick = k; break; }
+          }
+        }
+        var one = [];
+        if (pick >= 0) { used[sorted[pick].Id] = 1; one.push(sorted[pick]); }
+        assigns.push(one);
+      }
+      var leftover = [];
+      for (k = 0; k < sorted.length; k++) {
+        if (!used[sorted[k].Id]) leftover.push(sorted[k]);
+      }
+      if (leftover.length && assigns.length) assigns[assigns.length - 1] = assigns[assigns.length - 1].concat(leftover);
+      for (rr = 0; rr < grow.length; rr++) {
+        grow[rr].__tgsxAssigned = assigns[rr];
+        grow[rr].__tgsxAssignedFor = mode;
+        renderLogInfo(grow[rr], mode, c, assigns[rr], false, false);
+      }
+    }
+    var dir = log.sortBy[mode] || 0;
+    var desired = rows.slice();
+    if (dir !== 0) {
+      desired.sort(function (a, b) {
+        var ka = logRowSortKey(a, mode);
+        var kb = logRowSortKey(b, mode);
+        if (ka == null && kb == null) return a.__tgsxOrd - b.__tgsxOrd;
+        if (ka == null) return 1;
+        if (kb == null) return -1;
+        if (ka !== kb) return dir > 0 ? ka - kb : kb - ka;
+        return a.__tgsxOrd - b.__tgsxOrd;
+      });
+    } else {
+      desired.sort(function (a, b) { return a.__tgsxOrd - b.__tgsxOrd; });
+    }
+    logApplyRowOrder(rows, desired);
+  }
+
+  function logFillInfo(mode, rows) {
+    var map = log.info[mode] || (log.info[mode] = {});
+    for (var i = 0; i < rows.length; i++) {
+      var it = rows[i];
+      var cid = String(it.CharacterId != null ? it.CharacterId : (it.Id || ''));
+      if (!cid) continue;
+      map[cid] = { current: Number(it.Current) || 0, name: it.Name || '' };
+    }
+  }
+
+  /* 我的买单/卖单列表全量（站点每页 50，我们这里一次 200、最多 4 路并发） */
+  function fetchLogRows(mode, cb) {
+    var c = log.rows[mode];
+    cb = cb || function () { };
+    if (c.items && Date.now() - c.time < LOG_ROW_TTL) {
+      logFillInfo(mode, c.items);
+      cb(true, c.items);
+      return;
+    }
+    if (c.loading) { c.q.push(cb); return; }
+    if (Date.now() < c.failT) { cb(false, []); return; }
+    c.loading = true;
+    c.q = [cb];
+    var base = mode === 'bid' ? 'chara/bids/0/' : 'chara/asks/0/';
+    var PER = 200;
+    function finish(ok, items) {
+      c.loading = false;
+      if (ok) { c.items = items; c.time = Date.now(); c.failT = 0; logFillInfo(mode, items); }
+      else { c.failT = Date.now() + 8000; }
+      var q = c.q; c.q = [];
+      for (var i = 0; i < q.length; i++) { try { q[i](ok, items || []); } catch (e) { } }
+    }
+    apiGet(base + '1/' + PER, function (d) {
+      var v = d && d.State === 0 ? d.Value : null;
+      if (!v || !v.Items) { finish(false, []); return; }
+      var total = Math.max(v.Items.length, Number(v.TotalItems) || 0);
+      /* 服务端若把每页上限压小了（返回条数少于请求），按实际每页条数继续翻，保证全量不漏 */
+      var eff = PER;
+      var want = Math.min(PER, total);
+      if (v.Items.length > 0 && v.Items.length < want) eff = v.Items.length;
+      var pages = Math.max(1, Math.ceil(total / eff));
+      if (pages <= 1) { finish(true, v.Items.slice()); return; }
+      var slots = {};
+      slots[1] = v.Items;
+      var nextP = 2, active = 0, got = 1, failed = false;
+      function pump() {
+        while (active < 4 && nextP <= pages && !failed) {
+          (function (p) {
+            active++;
+            apiGet(base + p + '/' + eff, function (dd) {
+              active--;
+              if (failed) return;
+              var vv = dd && dd.State === 0 ? dd.Value : null;
+              if (!vv || !vv.Items) { failed = true; finish(false, []); return; }
+              slots[p] = vv.Items;
+              got++;
+              if (got >= pages) {
+                var all = [];
+                for (var pi = 1; pi <= pages; pi++) all = all.concat(slots[pi] || []);
+                finish(true, all);
+                return;
+              }
+              pump();
+            });
+          })(nextP++);
+        }
+      }
+      pump();
+    });
+  }
+
+  function pumpLogDetail() {
+    while (log.detRun < LOG_DET_MAX && log.detQ.length) {
+      var job = log.detQ.shift();
+      log.detRun++;
+      (function (cid, e) {
+        apiGet('chara/user/' + encodeURIComponent(cid), function (d) {
+          var v = d && d.State === 0 ? d.Value : null;
+          e.loading = false;
+          if (v) { e.v = v; e.time = Date.now(); e.failT = 0; }
+          else { e.failT = Date.now() + 15000; }
+          var q = e.q; e.q = [];
+          log.detRun--;
+          for (var i = 0; i < q.length; i++) { try { q[i](!!v, v); } catch (err) { } }
+          pumpLogDetail();
+        });
+      })(job.cid, job.e);
+    }
+  }
+
+  function ensureLogDetail(cid, cb) {
+    cid = String(cid);
+    var e = log.det[cid];
+    if (!e) e = log.det[cid] = { v: null, time: 0, loading: false, q: [], failT: 0 };
+    if (e.v && Date.now() - e.time < LOG_DET_TTL) { if (cb) cb(true, e.v); return; }
+    if (e.loading) { if (cb) e.q.push(cb); return; }
+    if (Date.now() < e.failT) { if (cb) cb(false, null); return; }
+    e.loading = true;
+    if (cb) e.q.push(cb);
+    log.detQ.push({ cid: cid, e: e });
+    pumpLogDetail();
+  }
+
+  function logStatText(mode, allN, oldN, frozen, missing) {
+    var d = Number(log.days) || 0;
+    var s = '共 ' + fmt(allN) + ' 笔 · 超' + d + '天 ' + fmt(oldN) + ' 笔';
+    if (mode === 'bid') s += ' · 冻结 ₵' + fmtMoney(frozen);
+    else s += ' · 冻结 ' + fmt(frozen) + ' 股';
+    if (missing > 0) s += ' · ' + missing + ' 个角色读取失败';
+    return s;
+  }
+
+  function logStatValid(mode) {
+    var sc = log.statCache && log.statCache[mode];
+    return !!(sc && sc.time && sc.days === log.days && Date.now() - sc.time < LOG_STAT_TTL);
+  }
+
+  function logStatApply(sc) {
+    log.statReady = true;
+    log.statFail = false;
+    log.statText = sc.text || '';
+    log.allOrders = sc.all || [];
+    log.oldOrders = sc.old || [];
+  }
+
+  /* 别处下了单 / 撤了单（hookMutWatch 监听站点 POST 成功后调用）：
+     统计结果、列表、明细缓存全部作废，留在资金日志里时下次 sync 会重算 */
+  function invalidateLogOrderCache() {
+    log.statCache = { bid: null, ask: null };
+    log.gen++;
+    log.statBusy = '';
+    var modes = ['bid', 'ask'];
+    for (var i = 0; i < modes.length; i++) {
+      var c = log.rows[modes[i]];
+      c.items = null; c.time = 0; c.failT = 0;
+      log.info[modes[i]] = {};
+    }
+    log.det = {};
+    log.dirty = true;
+  }
+
+  function logBuildOrders(mode, cids, missing, gen) {
+    if (gen !== log.gen || log.mode !== mode) return;
+    var now = Date.now();
+    var days = Number(log.days) || 0;
+    var threshold = days * 86400000;
+    var all = [], old = [], i, j;
+    for (i = 0; i < cids.length; i++) {
+      var cid = cids[i];
+      var e = log.det[cid];
+      var v = e && e.v;
+      if (!v) continue;
+      var side = (mode === 'bid' ? v.Bids : v.Asks) || [];
+      for (j = 0; j < side.length; j++) {
+        var o = side[j];
+        var amt = Number(o.Amount) || 0;
+        if (!(amt > 0)) continue;
+        var price = Number(o.Price) || 0;
+        var b = logBeginMs(o);
+        var isOld = b > 0 ? (now - b) > threshold : false;
+        var item = { id: String(o.Id), cid: cid, price: price, amount: amt, beginMs: b, total: price * amt, old: isOld };
+        all.push(item);
+        if (isOld) old.push(item);
+      }
+    }
+    var frozen = 0;
+    for (i = 0; i < old.length; i++) frozen += mode === 'bid' ? old[i].total : old[i].amount;
+    log.allOrders = all;
+    log.oldOrders = old;
+    log.statReady = true;
+    log.statFail = false;
+    log.statText = logStatText(mode, all.length, old.length, frozen, missing);
+    log.statCache[mode] = { time: Date.now(), days: days, text: log.statText, all: all, old: old };
+    log.statBusy = '';
+    logBarUpdate(log.bar, log.mode);
+    if (log.mode === mode) decorateLogRows(mode);
+  }
+
+  function computeLogStats() {
+    var mode = log.mode;
+    if (!mode) return;
+    var gen = ++log.gen;
+    log.statBusy = mode;
+    log.statCache[mode] = null;
+    log.statReady = false;
+    log.statFail = false;
+    log.statText = '统计中…';
+    log.allOrders = [];
+    log.oldOrders = [];
+    logBarUpdate(log.bar, mode);
+    fetchLogRows(mode, function (ok, rows) {
+      if (gen !== log.gen || log.mode !== mode) return;
+      if (!ok) {
+        log.statFail = true;
+        log.statBusy = '';
+        log.statText = '挂单读取失败';
+        logBarUpdate(log.bar, log.mode);
+        return;
+      }
+      var cids = [], seen = {};
+      for (var i = 0; i < rows.length; i++) {
+        var cid = String(rows[i].CharacterId != null ? rows[i].CharacterId : (rows[i].Id || ''));
+        if (cid && !seen[cid]) { seen[cid] = 1; cids.push(cid); }
+      }
+      if (!cids.length) {
+        log.allOrders = [];
+        log.oldOrders = [];
+        log.statReady = true;
+        log.statText = logStatText(mode, 0, 0, 0, 0);
+        log.statCache[mode] = { time: Date.now(), days: Number(log.days) || 0, text: log.statText, all: [], old: [] };
+        log.statBusy = '';
+        logBarUpdate(log.bar, log.mode);
+        decorateLogRows(mode);
+        return;
+      }
+      var left = cids.length, failed = 0, done = false;
+      for (var j = 0; j < cids.length; j++) {
+        (function (cid) {
+          ensureLogDetail(cid, function (ok2) {
+            if (gen !== log.gen || log.mode !== mode) return;
+            if (!ok2) failed++;
+            left--;
+            if (left > 0 || done) return;
+            done = true;
+            logBuildOrders(mode, cids, failed, gen);
+          });
+        })(cids[j]);
+      }
+    });
+  }
+
+  /* 点统计文字：清掉本页签的缓存强制重拉一次（下单 / 撤单后想立刻看最新数字时用） */
+  function logForceStat() {
+    var mode = log.mode;
+    if (!mode || log.canceling) return;
+    if (log.statBusy === mode) return;
+    log.statCache[mode] = null;
+    var c = log.rows[mode];
+    c.items = null; c.time = 0; c.failT = 0;
+    log.det = {};
+    log.info[mode] = {};
+    log.dirty = false;
+    computeLogStats();
+  }
+
+  function logRemoveOrder(mode, cid, id) {
+    var e = log.det[String(cid)];
+    if (e && e.v) {
+      var arr = mode === 'bid' ? e.v.Bids : e.v.Asks;
+      if (arr && arr.length) {
+        for (var i = arr.length - 1; i >= 0; i--) {
+          if (String(arr[i].Id) === String(id)) arr.splice(i, 1);
+        }
+      }
+    }
+    log.oldOrders = (log.oldOrders || []).filter(function (o) { return String(o.id) !== String(id); });
+    log.allOrders = (log.allOrders || []).filter(function (o) { return String(o.id) !== String(id); });
+  }
+
+  function closeLogConfirm() {
+    var ov = document.getElementById('tgsx-logov');
+    if (ov && ov.parentNode) ov.parentNode.removeChild(ov);
+  }
+
+  function openLogConfirm() {
+    if (log.canceling) return;
+    var mode = log.mode;
+    if (!mode) return;
+    if (!log.statReady) {
+      logSetMsg(log.statFail ? '挂单读取失败，请稍后再试' : '正在统计挂单，请稍候…');
+      return;
+    }
+    var list = (log.oldOrders || []).slice();
+    if (!list.length) {
+      logSetMsg('没有超过 ' + log.days + ' 天的' + (mode === 'bid' ? '买单' : '卖单'));
+      return;
+    }
+    closeLogConfirm();
+    var frozen = 0, i;
+    for (i = 0; i < list.length; i++) frozen += mode === 'bid' ? list[i].total : list[i].amount;
+    var ov = logEl('div', 'tgsx-popov');
+    ov.id = 'tgsx-logov';
+    var box = logEl('div', 'tgsx-popov-box');
+    box.appendChild(logEl('div', 'tgsx-popov-title', mode === 'bid' ? '一键撤回我的买单' : '一键撤回我的卖单'));
+    var info = logEl('div', 'tgsx-popov-info');
+    info.appendChild(document.createTextNode('将撤回超过 ' + log.days + ' 天的 '));
+    info.appendChild(logEl('b', '', String(list.length)));
+    info.appendChild(document.createTextNode(' 笔' + (mode === 'bid' ? '买单' : '卖单') + '，冻结' + (mode === 'bid' ? '资金 ' : ' ')));
+    info.appendChild(logEl('b', '', mode === 'bid' ? ('₵' + fmtMoney(frozen)) : (fmt(frozen) + ' 股')));
+    info.appendChild(document.createTextNode('。撤回后不可恢复。'));
+    box.appendChild(info);
+
+    var listEl = logEl('div', 'tgsx-popov-list');
+    var maxShow = Math.min(list.length, 20);
+    for (i = 0; i < maxShow; i++) {
+      var o = list[i];
+      var nm = (log.info[mode] && log.info[mode][o.cid] && log.info[mode][o.cid].name) || ('#' + o.cid);
+      var ago = o.beginMs ? logAgo(o.beginMs) : '';
+      listEl.appendChild(logEl('div', '', nm + ' · ₵' + fmtPrice(o.price) + ' × ' + fmt(o.amount) + (ago ? ' · ' + ago : '')));
+    }
+    if (list.length > maxShow) listEl.appendChild(logEl('div', 'tgsx-popov-more', '… 还有 ' + (list.length - maxShow) + ' 笔'));
+    box.appendChild(listEl);
+
+    var btns = logEl('div', 'tgsx-popov-btns');
+    var no = logEl('span', 'tgsx-popov-btn', '取消');
+    no.setAttribute('data-act', 'no');
+    no.addEventListener('click', closeLogConfirm);
+    var yes = logEl('span', 'tgsx-popov-btn ok', '确认撤回 ' + list.length + ' 笔');
+    yes.setAttribute('data-act', 'ok');
+    yes.addEventListener('click', function () {
+      if (ov.__tgsxRun) return;
+      ov.__tgsxRun = true;
+      closeLogConfirm();
+      runLogCancel(mode, list);
+    });
+    btns.appendChild(no);
+    btns.appendChild(yes);
+    box.appendChild(btns);
+    ov.appendChild(box);
+    document.body.appendChild(ov);
+  }
+
+  function reloadLogTab() {
+    var root = document.getElementById('tg-user-assets-log');
+    if (!root) return;
+    var btns = root.querySelectorAll('#tg-tabs-nav button');
+    if (btns.length < 2) return;
+    var cur = -1, i;
+    for (i = 0; i < btns.length; i++) {
+      if (String(btns[i].className || '').indexOf('border-transparent') < 0) { cur = i; break; }
+    }
+    if (cur < 0) return;
+    var other = btns[cur === 0 ? 1 : cur - 1];
+    try { other.click(); } catch (e) { return; }
+    setTimeout(function () {
+      var r2 = document.getElementById('tg-user-assets-log');
+      if (!r2) return;
+      var b2 = r2.querySelectorAll('#tg-tabs-nav button');
+      if (b2[cur]) { try { b2[cur].click(); } catch (e2) { } }
+    }, 140);
+  }
+
+  function runLogCancel(mode, list) {
+    log.canceling = true;
+    log.msg = ''; log.msgT = 0;
+    logBarUpdate(log.bar, log.mode);
+    var okN = 0, errs = [], i = 0;
+    function finish() {
+      log.canceling = false;
+      var c = log.rows[mode];
+      if (c) { c.items = null; c.time = 0; c.failT = 0; }
+      log.info[mode] = {};
+      log.statCache[mode] = null;
+      log.dirty = false;
+      var side = mode === 'bid' ? '买单' : '卖单';
+      var msg = '撤回' + side + '完成：成功 ' + okN + ' 笔' + (errs.length ? '，失败 ' + errs.length + ' 笔（' + errs[0] + '）' : '');
+      if (log.mode === mode) {
+        log.statText = '统计中…';
+        log.statReady = false;
+        computeLogStats();
+      }
+      logSetMsg(msg);
+      if (log.mode === mode) reloadLogTab();
+    }
+    function next() {
+      if (i >= list.length) { finish(); return; }
+      var o = list[i++];
+      var path = 'chara/' + (mode === 'bid' ? 'bid' : 'ask') + '/cancel/' + encodeURIComponent(o.id);
+      apiPost(path, {}, function (d) {
+        if (d && d.State === 0) {
+          okN++;
+          logRemoveOrder(mode, o.cid, o.id);
+        } else {
+          errs.push((d && d.Message) || '未知错误');
+        }
+        setTimeout(next, 120);
+      });
+    }
+    next();
+  }
+
+  function decorateLog() {
+    var act = logActiveTab();
+    if (!act) {
+      if (log.mode) { log.mode = ''; log.gen++; log.statBusy = ''; }
+      return;
+    }
+    if (!act.mode) {
+      var b0 = document.getElementById('tgsx-logbar');
+      if (b0 && b0.style.display !== 'none') b0.style.display = 'none';
+      if (log.mode) { log.mode = ''; log.gen++; log.statBusy = ''; }
+      return;
+    }
+    var mode = act.mode;
+    var bar = logBarEnsure(act.root);
+    if (bar.style.display === 'none') bar.style.display = '';
+    var changed = log.mode !== mode;
+    var need = false;
+    if (changed) {
+      log.mode = mode;
+      log.gen++;
+      log.statBusy = '';
+      if (logStatValid(mode)) {
+        /* 统计完就缓存：翻页 / 切出再切回同一页签，直接复用，不重新拉全量 */
+        logStatApply(log.statCache[mode]);
+      } else {
+        log.statReady = false;
+        log.statFail = false;
+        log.statText = '统计中…';
+        log.allOrders = [];
+        log.oldOrders = [];
+        need = true;
+      }
+    } else if (log.dirty) {
+      need = true;
+    }
+    log.dirty = false;
+    logBarUpdate(bar, mode);
+    if (need) computeLogStats();
+    decorateLogRows(mode);
+    logBarUpdate(bar, mode);
+  }
+
   /* ================= 10. 主循环 ================= */
   var syncT = null;
   var syncing = false;
@@ -3514,6 +4653,8 @@
       decoratePop();
       decorateDetail();
       syncLvPanel();
+      decorateLog();
+      if (state.mutTime && !state.mutT && !anyDialogOpen()) refreshAfterMut();
     } catch (e) {
       /* 站点结构变了也不能把页面搞崩 */
       try { console.warn('[圣殿增强]', e); } catch (e2) { }
@@ -3764,7 +4905,41 @@
       'html[data-theme="dark"] #tgsx-sacpop .tgs-sac-row{border-color:#3a3a3a;}',
       'html[data-theme="dark"] #tgsx-sacpop .tgs-sac-foot{background:#262626;border-color:#4a3a3e;}',
       'html[data-theme="dark"] #tgsx-sacpop .tgs-sac-warn{background:#3a2f20;border-color:#6a5230;color:#e8b06a;}',
-      'html[data-theme="dark"] #tgsx-sacpop .tgs-sac-custom input{background:#333;border-color:#555;color:#eee;}'
+      'html[data-theme="dark"] #tgsx-sacpop .tgs-sac-custom input{background:#333;border-color:#555;color:#eee;}',
+      /* 资金日志：我的买单 / 我的卖单 */
+      '#tgsx-logbar{position:sticky;top:0;z-index:30;display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:0 0 8px;padding:7px 10px;border-radius:10px;background:rgba(240,145,153,.08);border:1px solid rgba(240,145,153,.25);font-size:12px;line-height:1.4;}',
+      '#tgsx-logbar .tgsx-log-mode{font-weight:700;color:#b04a52;white-space:nowrap;}',
+      '#tgsx-logbar .tgsx-log-btn{cursor:pointer;user-select:none;white-space:nowrap;padding:4px 10px;border-radius:12px;background:rgba(0,0,0,.05);color:#666;border:1px solid transparent;transition:all .15s;}',
+      '#tgsx-logbar .tgsx-log-btn:hover{background:#f8cdd1;color:#b04a52;}',
+      '#tgsx-logbar .tgsx-log-btn.on{background:#F09199;color:#fff;font-weight:600;}',
+      '#tgsx-logbar .tgsx-log-btn.danger{background:rgba(210,69,69,.1);color:#d24545;border-color:rgba(210,69,69,.35);font-weight:600;}',
+      '#tgsx-logbar .tgsx-log-btn.danger:hover{background:#d24545;color:#fff;}',
+      '#tgsx-logbar .tgsx-log-btn.disabled{opacity:.4;pointer-events:none;}',
+      '#tgsx-logbar .tgsx-log-days{display:inline-flex;align-items:center;gap:4px;color:#888;white-space:nowrap;}',
+      '#tgsx-logbar .tgsx-log-days input{width:48px;padding:2px 5px;border:1px solid #e5d5d7;border-radius:7px;font-size:12px;outline:none;text-align:center;background:transparent;color:inherit;}',
+      '#tgsx-logbar .tgsx-log-days input:focus{border-color:#F09199;}',
+      '#tgsx-logbar .tgsx-log-stat{color:#888;font-size:11.5px;flex:1 1 170px;line-height:1.5;}',
+      '#tgsx-logbar .tgsx-log-msg{color:#2e9e5b;font-size:11.5px;flex:1 1 100%;line-height:1.5;}',
+      '.tgsx-log-info{display:flex;flex-wrap:wrap;align-items:center;gap:4px 5px;margin-top:3px;font-size:11.5px;line-height:1.55;color:#7a6a8a;}',
+      '.tgsx-log-px{font-weight:700;color:#b04a52;white-space:nowrap;}',
+      '.tgsx-log-cur{color:#3d8fc9;font-weight:600;white-space:nowrap;margin-left:2px;}',
+      '.tgsx-log-ago{color:#999;font-size:10.5px;white-space:nowrap;}',
+      '.tgsx-log-old{padding:0 5px;border-radius:8px;background:rgba(210,69,69,.12);color:#d24545;font-size:10px;font-weight:700;white-space:nowrap;}',
+      '.tgsx-log-err{color:#d24545;font-size:11px;}',
+      '#tg-my-bids-list li.tgsx-row-old, #tg-my-asks-list li.tgsx-row-old{box-shadow:inset 3px 0 0 rgba(210,69,69,.55);}',
+      'html[data-theme="dark"] #tgsx-logbar{background:rgba(196,86,106,.14);border-color:rgba(196,86,106,.35);}',
+      'html[data-theme="dark"] #tgsx-logbar .tgsx-log-mode{color:#ff9ab0;}',
+      'html[data-theme="dark"] #tgsx-logbar .tgsx-log-btn{background:rgba(255,255,255,.08);color:#c9c9d4;}',
+      'html[data-theme="dark"] #tgsx-logbar .tgsx-log-btn:hover{background:#4a2b34;color:#ffb3bb;}',
+      'html[data-theme="dark"] #tgsx-logbar .tgsx-log-btn.on{background:#c4566a;color:#fff;}',
+      'html[data-theme="dark"] #tgsx-logbar .tgsx-log-btn.danger{background:rgba(210,69,69,.22);color:#ff9b9b;border-color:rgba(210,69,69,.5);}',
+      'html[data-theme="dark"] #tgsx-logbar .tgsx-log-days input{background:rgba(255,255,255,.06);border-color:#4a4d57;color:#ddd;}',
+      'html[data-theme="dark"] #tgsx-logbar .tgsx-log-stat{color:#b3a8c4;}',
+      'html[data-theme="dark"] .tgsx-log-info{color:#b9aec8;}',
+      'html[data-theme="dark"] .tgsx-log-px{color:#ff9ab0;}',
+      'html[data-theme="dark"] .tgsx-log-cur{color:#6db8ef;}',
+      'html[data-theme="dark"] .tgsx-log-ago{color:#8f8f9a;}',
+      'html[data-theme="dark"] .tgsx-log-old{background:rgba(210,69,69,.25);color:#ff9b9b;}'
     ].join('\n');
     (document.head || document.documentElement).appendChild(st);
   }
@@ -3827,6 +5002,8 @@
   window.__tgsx.sync = sync;
   window.__tgsx.decorate = decorate;
   window.__tgsx.reload = reloadList;
+  window.__tgsx.patchTempleCard = patchTempleCard;
+  window.__tgsx.patchTempleCards = patchTempleCards;
   window.__tgsx.kick = kickLoad;
   window.__tgsx.toggle = toggleAct;
   window.__tgsx.loadBlueleaf = loadBlueleaf;
@@ -3845,6 +5022,11 @@
   window.__tgsx.kickPopReload = kickPopReload;
   window.__tgsx.version = VERSION;
   window.__tgsx.installTransport = installTransport;
+  window.__tgsx.hookMutWatch = hookMutWatch;
+  window.__tgsx.templeMutPath = templeMutPath;
+  window.__tgsx.onTempleMutated = onTempleMutated;
+  window.__tgsx.refreshAfterMut = refreshAfterMut;
+  window.__tgsx.anyDialogOpen = anyDialogOpen;
   window.__tgsx.apiPost = apiPost;
   window.__tgsx.stTierOf = stTierOf;
   window.__tgsx.loadDelist = loadDelist;
@@ -3883,6 +5065,21 @@
   window.__tgsx.levelOfTotal = levelOfTotal;
   window.__tgsx.decorateDetail = decorateDetail;
   window.__tgsx.lvInfoCache = lvInfoCache;
+  window.__tgsx.log = log;
+  window.__tgsx.decorateLog = decorateLog;
+  window.__tgsx.decorateLogRows = decorateLogRows;
+  window.__tgsx.fetchLogRows = fetchLogRows;
+  window.__tgsx.ensureLogDetail = ensureLogDetail;
+  window.__tgsx.computeLogStats = computeLogStats;
+  window.__tgsx.logForceStat = logForceStat;
+  window.__tgsx.logStatValid = logStatValid;
+  window.__tgsx.invalidateLogOrderCache = invalidateLogOrderCache;
+  window.__tgsx.orderMutPath = orderMutPath;
+  window.__tgsx.logCycleSort = logCycleSort;
+  window.__tgsx.logDaysInput = logDaysInput;
+  window.__tgsx.openLogConfirm = openLogConfirm;
+  window.__tgsx.runLogCancel = runLogCancel;
+  window.__tgsx.closeLogConfirm = closeLogConfirm;
 
   if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', boot);
