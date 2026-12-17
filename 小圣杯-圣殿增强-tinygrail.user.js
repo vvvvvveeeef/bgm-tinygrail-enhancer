@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         小圣杯 · 圣殿增强（TinyGrail 站内版）
 // @namespace    tgs.temple.tinygrail
-// @version      1.0.0
+// @version      1.0.1
 // @description  在 tinygrail.com「我的资产 → 圣殿」页签上加上：折叠工具条 / 等级筛选（Lv + ST1/ST2/ST3）/ 受损排序 / 显示贡献 / 贡献排序 / 精炼排序 / 等级信息面板 / 一键补塔 / 一键献祭 / 显示幻想乡 / 幻想乡排序 / 详情展开（打开单座圣殿自动展开更多操作并隐藏拆除）/ 刷新 / 圣殿搜索；「星光碎片」选目标弹窗加多选批量充能（预览可补点数与目标塔缺口）/ 角色等级（Lv + ST1/ST2/ST3）/ 现价（Current）与价格排序 / 点击角色名看角色详情
 // @author       wuych
 // @match        https://tinygrail.com/*
