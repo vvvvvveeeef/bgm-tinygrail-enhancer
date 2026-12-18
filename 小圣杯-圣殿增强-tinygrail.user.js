@@ -1,10 +1,10 @@
 // ==UserScript==
 // @name         小圣杯 · 圣殿增强（TinyGrail 站内版）
 // @namespace    tgs.temple.tinygrail
-// @version      20261217b
+// @version      20261218a
 // @updateURL    https://cdn.jsdelivr.net/gh/vvvvvveeeef/bgm-tinygrail-enhancer@main/%E5%B0%8F%E5%9C%A3%E6%9D%AF-%E5%9C%A3%E6%AE%BF%E5%A2%9E%E5%BC%BA-tinygrail.user.js
 // @downloadURL  https://cdn.jsdelivr.net/gh/vvvvvveeeef/bgm-tinygrail-enhancer@main/%E5%B0%8F%E5%9C%A3%E6%9D%AF-%E5%9C%A3%E6%AE%BF%E5%A2%9E%E5%BC%BA-tinygrail.user.js
-// @description  在 tinygrail.com「我的资产 → 圣殿」页签上加上：折叠工具条 / 等级筛选（Lv + ST1/ST2/ST3）/ 受损排序 / 显示贡献 / 贡献排序 / 精炼排序 / 等级信息面板 / 一键补塔 / 一键献祭 / 显示幻想乡 / 幻想乡排序 / 详情展开（打开单座圣殿自动展开更多操作并隐藏拆除）/ 刷新 / 圣殿搜索；站内用星光碎片 / 虚空道标 / 混沌魔方 / 星之力 / 精炼 / 献祭 / 拆除改动圣殿后自动清缓存并温和刷新（原卡片就地改数，不闪不跳滚动）；「星光碎片」选目标弹窗加多选批量充能（预览可补点数与目标塔缺口）/ 角色等级（Lv + ST1/ST2/ST3）/ 现价（Current）与价格排序 / 点击角色名看角色详情；「资产记录」弹窗的我的买单 / 我的卖单显示我的委托价与现价、按我的价格排序、统计超过 n 天的笔数与冻结资金 / 股数，并支持一键撤回
+// @description  在 tinygrail.com「我的资产 → 圣殿」页签上加上：折叠工具条 / 等级筛选（Lv + ST1/ST2/ST3）/ 受损排序 / 显示贡献 / 贡献排序 / 精炼排序 / 等级信息面板 / 一键补塔 / 一键献祭 / 显示幻想乡 / 幻想乡排序 / 详情展开（打开单座圣殿自动展开更多操作并隐藏拆除）/ 刷新 / 圣殿搜索；站内用星光碎片 / 虚空道标 / 混沌魔方 / 星之力 / 精炼 / 献祭 / 拆除改动圣殿后自动清缓存并温和刷新（原卡片就地改数，不闪不跳滚动）；「星光碎片」选目标弹窗加多选批量充能（预览可补点数与目标塔缺口）/ 角色等级（Lv + ST1/ST2/ST3）/ 现价（Current）与价格排序 / 点击角色名看角色详情；「资产记录」弹窗的我的买单 / 我的卖单显示我的委托价与现价、按我的价格排序、统计超过 n 天的笔数与冻结资金 / 股数，并支持一键撤回；「圣殿对战」结算页 / 对战牌面点角色名看角色详情（角色交易盒）
 // @author       wuych
 // @match        https://tinygrail.com/*
 // @match        https://www.tinygrail.com/*
@@ -31,7 +31,7 @@
   window.__tgsxTemple = true;
 
   /* ================= 0. 常量 ================= */
-  var VERSION = '20261217b';
+  var VERSION = '20261218a';
   var API = 'https://tinygrail.com/api/';
   var CHUNK = 500;              /* 一次拉 500 条：稳妥，翻页偏移不会错位 */
   var MAX_PAGES = 60;           /* 安全上限：3 万座 */
@@ -611,6 +611,19 @@
       var jq = orig.apply(this, arguments);
       try {
         if (!opt || typeof opt !== 'object' || opt.__tgsxBypass) return jq;
+        /* 圣殿对战（duel/*）响应旁听：收下卡牌「名字 → CharacterId」映射（见 9.10） */
+        if (duelApiPath(opt.url)) {
+          if (jq && typeof jq.done === 'function') {
+            jq.done(function (d) {
+              try {
+                var dj = d;
+                if (typeof dj === 'string') { try { dj = JSON.parse(dj); } catch (e4) { dj = null; } }
+                collectDuelCards(dj);
+              } catch (e5) { }
+            });
+          }
+          return jq;
+        }
         var typ = String(opt.type || opt.method || 'GET').toUpperCase();
         if (typ !== 'POST' && typ !== 'PUT' && typ !== 'DELETE') return jq;
         var isTemple = templeMutPath(opt.url);
@@ -4639,6 +4652,124 @@
     logBarUpdate(bar, mode);
   }
 
+  /* ================= 9.10 圣殿对战：点角色名看角色详情 =================
+     站点对战弹窗（#tg-duel-modal）里的 .tg-duel 完全由站点整块重绘：
+       · 结算页「选择要保留的股份」/ 结算回执：.duel-prizes > .duel-prize >
+         button.duel-pick[data-card="{CharacterId}"]，内含 strong.duel-card-name；
+         点整张卡是「保留 / 取消保留」，所以点名字在捕获阶段截住并只开角色交易盒；
+       · 回执页的 pick 是 disabled 按钮（浏览器不会把点击派进 disabled 里）→ 旁边补「角色详情」小按钮；
+       · 对战中的手牌 / 亮牌 .duel-card-name 的 DOM 上没有角色 ID → 用 hookMutWatch 旁听
+         duel/* 接口响应收下的「名字 → CharacterId」映射（duel.nameMap；重名有歧义就不认）。
+     打开方式与星光碎片一致：postMessage({type:'openCharacterModal', characterId})。 */
+  var duel = {
+    nameMap: {},   /* Name -> CharacterId（来自 duel/* 响应里的卡牌对象） */
+    amb: {}        /* 同名不同 Id → 歧义，不标注 */
+  };
+
+  function duelApiPath(url) {
+    url = String(url || '');
+    var q = url.indexOf('?');
+    if (q >= 0) url = url.slice(0, q);
+    return /(?:^|\/)duel\//.test(url);
+  }
+
+  /* 递归找响应里的卡牌对象（有 Name / specialty 数字 / Id）：不依赖具体接口结构 */
+  function collectDuelCards(res) {
+    if (!duel || !res || typeof res !== 'object') return 0;
+    var added = 0, visited = 0;
+    function visit(o, depth) {
+      if (!o || typeof o !== 'object' || depth > 12 || visited > 40000) return;
+      if (Array.isArray(o)) {
+        for (var i = 0; i < o.length; i++) { visited++; visit(o[i], depth + 1); }
+        return;
+      }
+      if (typeof o.Name === 'string' && typeof o.specialty === 'number' && o.Id != null) {
+        var nm = String(o.Name).trim();
+        var id = Number(o.Id);
+        if (nm && id > 0 && isFinite(id)) {
+          var prev = duel.nameMap[nm];
+          if (prev == null) { duel.nameMap[nm] = id; added++; }
+          else if (prev !== id) duel.amb[nm] = 1;
+        }
+      }
+      for (var k in o) {
+        if (!Object.prototype.hasOwnProperty.call(o, k)) continue;
+        var v = o[k];
+        if (v && typeof v === 'object') visit(v, depth + 1);
+      }
+    }
+    try { visit(res, 0); } catch (e) { }
+    return added;
+  }
+
+  function duelIdOfName(txt) {
+    var nm = String(txt == null ? '' : txt).replace(/^\s*✦\s*/, '').trim();
+    if (!nm || duel.amb[nm]) return null;
+    var id = duel.nameMap[nm];
+    return id == null ? null : String(id);
+  }
+
+  function duelNameOn(el, cid, tip) {
+    if (!el || !cid) return;
+    cid = String(cid);
+    if (el.getAttribute('data-tgsx-cid') !== cid) el.setAttribute('data-tgsx-cid', cid);
+    if (!el.classList.contains('tgsx-duel-name')) el.classList.add('tgsx-duel-name');
+    if (tip && el.title !== tip) el.title = tip;
+  }
+
+  function duelNameOff(el) {
+    if (!el) return;
+    if (el.classList.contains('tgsx-duel-name')) el.classList.remove('tgsx-duel-name');
+    if (el.removeAttribute && el.getAttribute('data-tgsx-cid') != null) el.removeAttribute('data-tgsx-cid');
+  }
+
+  function decorateDuel() {
+    var roots = document.querySelectorAll ? document.querySelectorAll('.tg-duel') : [];
+    for (var r = 0; r < roots.length; r++) {
+      var root = roots[r];
+      /* 1) 结算 / 回执网格：pick 自带 data-card（角色 ID） */
+      var picks = root.querySelectorAll('.duel-pick[data-card]');
+      for (var i = 0; i < picks.length; i++) {
+        var pick = picks[i];
+        var cid = String(pick.getAttribute('data-card') || '').trim();
+        if (!cid) continue;
+        var nm = pick.querySelector('.duel-card-name');
+        var box = pick.parentNode && pick.parentNode.classList && pick.parentNode.classList.contains('duel-prize') ? pick.parentNode : null;
+        if (pick.disabled) {
+          duelNameOff(nm);
+          if (box) {
+            var link = box.querySelector('.tgsx-duel-more');
+            if (!link) {
+              link = document.createElement('span');
+              link.className = 'tgsx-duel-more';
+              link.setAttribute('role', 'button');
+              link.setAttribute('tabindex', '0');
+              link.textContent = '角色详情';
+              link.title = '点击查看角色详情';
+              try { box.insertBefore(link, pick.nextSibling); } catch (e) { box.appendChild(link); }
+            }
+            if (link.getAttribute('data-tgsx-cid') !== cid) link.setAttribute('data-tgsx-cid', cid);
+          }
+        } else {
+          if (box) {
+            var stale = box.querySelector('.tgsx-duel-more');
+            if (stale && stale.parentNode) stale.parentNode.removeChild(stale);
+          }
+          duelNameOn(nm, cid, '点击查看角色详情（点卡片其它区域保留 / 取消保留）');
+        }
+      }
+      /* 2) 对战牌面等其它角色名（DOM 没有 data-card）→ 用名字映射认 */
+      var names = root.querySelectorAll('.duel-card-name');
+      for (var j = 0; j < names.length; j++) {
+        var el = names[j];
+        if (el.closest && el.closest('.duel-pick[data-card]')) continue;
+        var id2 = duelIdOfName(el.textContent);
+        if (id2) duelNameOn(el, id2, '点击查看角色详情');
+        else duelNameOff(el);
+      }
+    }
+  }
+
   /* ================= 10. 主循环 ================= */
   var syncT = null;
   var syncing = false;
@@ -4654,6 +4785,7 @@
       decorateDetail();
       syncLvPanel();
       decorateLog();
+      decorateDuel();
       if (state.mutTime && !state.mutT && !anyDialogOpen()) refreshAfterMut();
     } catch (e) {
       /* 站点结构变了也不能把页面搞崩 */
@@ -4939,7 +5071,13 @@
       'html[data-theme="dark"] .tgsx-log-px{color:#ff9ab0;}',
       'html[data-theme="dark"] .tgsx-log-cur{color:#6db8ef;}',
       'html[data-theme="dark"] .tgsx-log-ago{color:#8f8f9a;}',
-      'html[data-theme="dark"] .tgsx-log-old{background:rgba(210,69,69,.25);color:#ff9b9b;}'
+      'html[data-theme="dark"] .tgsx-log-old{background:rgba(210,69,69,.25);color:#ff9b9b;}',
+      /* 圣殿对战：点角色名 / 「角色详情」看角色交易盒（同星光碎片） */
+      '.tgsx-duel-name{cursor:pointer;text-decoration:underline dotted rgba(240,145,153,.9);text-underline-offset:3px;}',
+      '.tgsx-duel-name:hover,.tgsx-duel-more:hover{color:#e95690;}',
+      'html[data-theme="dark"] .tgsx-duel-name:hover,html[data-theme="dark"] .tgsx-duel-more:hover{color:#ff9ab0;}',
+      '.tgsx-duel-more{display:block;width:max-content;margin:2px auto 0;padding:1px 9px;border-radius:9px;font-size:11px;line-height:1.6;color:#b04a52;background:rgba(240,145,153,.13);cursor:pointer;user-select:none;}',
+      'html[data-theme="dark"] .tgsx-duel-more{color:#ffb3bb;background:rgba(196,86,106,.22);}'
     ].join('\n');
     (document.head || document.documentElement).appendChild(st);
   }
@@ -4968,6 +5106,35 @@
       if (!btn || String(btn.textContent || '').indexOf('星光碎片') < 0) return;
       var d = btn.closest ? btn.closest('#tg-temple-detail') : null;
       if (d && d.dataset && d.dataset.characterId) pop.detailEl = d;
+    }, true);
+
+    /* 圣殿对战：点角色名 / 「角色详情」→ 打开角色交易盒（同星光碎片）。
+       捕获阶段截住，结算卡片的「保留 / 取消保留」不跟着切换；结果页 disabled 按钮走 .tgsx-duel-more */
+    document.addEventListener('click', function (e) {
+      var t = e.target;
+      var el = t && t.closest ? t.closest('.tgsx-duel-name, .tgsx-duel-more') : null;
+      if (!el) return;
+      var cid = el.getAttribute('data-tgsx-cid');
+      if (!cid) {
+        var pk = el.closest ? el.closest('.duel-pick[data-card]') : null;
+        if (pk) cid = pk.getAttribute('data-card');
+      }
+      if (!cid) return;
+      e.stopPropagation();
+      if (e.stopImmediatePropagation) e.stopImmediatePropagation();
+      e.preventDefault();
+      openCharDetail(cid);
+    }, true);
+    document.addEventListener('keydown', function (e) {
+      if (e.key !== 'Enter' && e.key !== ' ' && e.key !== 'Spacebar') return;
+      var t = e.target;
+      var el = t && t.closest ? t.closest('.tgsx-duel-more') : null;
+      if (!el) return;
+      var cid = el.getAttribute('data-tgsx-cid');
+      if (!cid) return;
+      e.stopPropagation();
+      e.preventDefault();
+      openCharDetail(cid);
     }, true);
 
     /* 站点的渲染是「整块 innerHTML 重刷」型的，用 MutationObserver 跟着走 */
@@ -5080,6 +5247,11 @@
   window.__tgsx.openLogConfirm = openLogConfirm;
   window.__tgsx.runLogCancel = runLogCancel;
   window.__tgsx.closeLogConfirm = closeLogConfirm;
+  window.__tgsx.duel = duel;
+  window.__tgsx.decorateDuel = decorateDuel;
+  window.__tgsx.collectDuelCards = collectDuelCards;
+  window.__tgsx.duelIdOfName = duelIdOfName;
+  window.__tgsx.duelApiPath = duelApiPath;
 
   if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', boot);
