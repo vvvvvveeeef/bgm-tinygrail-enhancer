@@ -1,10 +1,10 @@
 // ==UserScript==
 // @name         小圣杯 · 圣殿增强（TinyGrail 站内版）
 // @namespace    tgs.temple.tinygrail
-// @version      20261218a
+// @version      20261221b
 // @updateURL    https://cdn.jsdelivr.net/gh/vvvvvveeeef/bgm-tinygrail-enhancer@main/%E5%B0%8F%E5%9C%A3%E6%9D%AF-%E5%9C%A3%E6%AE%BF%E5%A2%9E%E5%BC%BA-tinygrail.user.js
 // @downloadURL  https://cdn.jsdelivr.net/gh/vvvvvveeeef/bgm-tinygrail-enhancer@main/%E5%B0%8F%E5%9C%A3%E6%9D%AF-%E5%9C%A3%E6%AE%BF%E5%A2%9E%E5%BC%BA-tinygrail.user.js
-// @description  在 tinygrail.com「我的资产 → 圣殿」页签上加上：折叠工具条 / 等级筛选（Lv + ST1/ST2/ST3）/ 受损排序 / 显示贡献 / 贡献排序 / 精炼排序 / 等级信息面板 / 一键补塔 / 一键献祭 / 显示幻想乡 / 幻想乡排序 / 详情展开（打开单座圣殿自动展开更多操作并隐藏拆除）/ 刷新 / 圣殿搜索；站内用星光碎片 / 虚空道标 / 混沌魔方 / 星之力 / 精炼 / 献祭 / 拆除改动圣殿后自动清缓存并温和刷新（原卡片就地改数，不闪不跳滚动）；「星光碎片」选目标弹窗加多选批量充能（预览可补点数与目标塔缺口）/ 角色等级（Lv + ST1/ST2/ST3）/ 现价（Current）与价格排序 / 点击角色名看角色详情；「资产记录」弹窗的我的买单 / 我的卖单显示我的委托价与现价、按我的价格排序、统计超过 n 天的笔数与冻结资金 / 股数，并支持一键撤回；「圣殿对战」结算页 / 对战牌面点角色名看角色详情（角色交易盒）
+// @description  在 tinygrail.com「我的资产 → 圣殿」页签上加上：折叠工具条 / 等级筛选（Lv + ST1/ST2/ST3）/ 受损排序 / 显示贡献 / 贡献排序 / 精炼排序 / 等级信息面板 / 一键补塔 / 一键献祭 / 显示幻想乡 / 幻想乡排序 / 详情展开（打开单座圣殿自动展开更多操作并隐藏拆除）/ 刷新 / 圣殿搜索；站内用星光碎片 / 虚空道标 / 混沌魔方 / 星之力 / 精炼 / 献祭 / 拆除改动圣殿后自动清缓存并温和刷新（原卡片就地改数，不闪不跳滚动）；「星光碎片」选目标弹窗加多选批量充能（预览可补点数与目标塔缺口）/ 角色等级（Lv + ST1/ST2/ST3）/ 现价（Current）与价格排序 / 点击角色名看角色详情；「资产记录」弹窗的我的买单 / 我的卖单显示我的委托价与现价、按我的价格排序、统计超过 n 天的笔数与冻结资金 / 股数，并支持一键撤回；「圣殿对战」结算页 / 对战牌面点角色名看角色详情（角色交易盒）/ ICO 标出发起人（首页 ICO 页签 / ICO 盒子 / 我的资产 ICO / 收藏·搜索 ico 卡片；ICO 页签头部的「显示发起人」按钮可切换显隐）/ 角色详情（角色交易盒）标出别人塔贡献的星之力（含 LINK 联名塔两侧，随「显示贡献」开关）
 // @author       wuych
 // @match        https://tinygrail.com/*
 // @match        https://www.tinygrail.com/*
@@ -31,7 +31,7 @@
   window.__tgsxTemple = true;
 
   /* ================= 0. 常量 ================= */
-  var VERSION = '20261218a';
+  var VERSION = '20261221b';
   var API = 'https://tinygrail.com/api/';
   var CHUNK = 500;              /* 一次拉 500 条：稳妥，翻页偏移不会错位 */
   var MAX_PAGES = 60;           /* 安全上限：3 万座 */
@@ -54,6 +54,7 @@
     sfshow: 'tgsx_sfshow_v1',
     lvl: 'tgsx_lvl_v2',     /* 0 不限 / -1~-3 ST1~3 / 1~20 Lv（v2 与旧版 -1=不限 区分开） */
     expand: 'tgsx_detail_expand_v1',  /* 打开单个圣殿详情自动展开「更多操作」并隐藏「拆除」（默认开，'0' 关） */
+    icoorg: 'tgsx_ico_org_v1',        /* ICO「显示发起人」开关（默认开，'0' 关 = 隐藏发起人标） */
     fold: 'tgsx_fold_v1'
   };
 
@@ -87,6 +88,7 @@
     sfShow: on(lsGet(LS.sfshow, '0')),
     lvl: parseInt(lsGet(LS.lvl, '0'), 10),
     expand: lsGet(LS.expand, '1') !== '0',   /* 详情展开开关：默认开 */
+    icoOrg: lsGet(LS.icoorg, '1') !== '0',   /* ICO 显示发起人开关：默认开 */
     fold: on(lsGet(LS.fold, '0')),
 
     search: '',              /* 输入框里的词（可能是打错的、还没命中的） */
@@ -106,7 +108,11 @@
     shownPage: 1,            /* 最近一次切片回放给站点的页码（温和刷新时按这一页对照） */
     silentReload: false,     /* 变更后重拉：拉齐后不点分页器重排，改为就地改数 */
     servedMap: null,         /* 上次回放给站点的那页条目对象（cid → 对象引用） */
+    page: 1,                 /* 屏幕/列表当前页码（我们回放的 CurrentPage；站点内部页码跟它不一致时会被纠正） */
+    pagUser: 0,              /* 最近一次「用户自己点分页器」的时刻（用 captured click 记录，probe 代点不算） */
+    probe: false,            /* reloadList() 代点分页器时的临时标记：这次点击不算用户翻页 */
 
+    ico: { map: null, loading: false, q: [], failT: 0, nicks: {}, nickQ: {}, nickFail: {} },   /* ICO 发起人索引 + 昵称缓存 */
     st: { map: null, time: 0, loading: false, q: [], failT: 0 },   /* 退市名单：角色Id → ZeroCount(1/2/3) */
     hold: { key: '', items: null, time: 0, loading: false, q: [], failT: 0 },  /* 面板/批量用的全量持股缓存 */
 
@@ -750,9 +756,28 @@
       var username = m[1];
       try { username = decodeURIComponent(username); } catch (e) { }
       var page = parseInt(m[2], 10) || 1;
-      state.username = username;
+      var rawPage = page;                                /* 站点原始请求的页号 */
 
-      if (!interceptActive()) return;                   /* 全关 → 用真实接口 */
+      /* 页码一致性：站点内部有个「当前页码」（currentTemplesPage，只在用户点站点分页器时更新），
+         而我们的搜索 / 筛选 / 排序只把屏幕翻回第 1 页。搜出 1 页后 reloadList 代点「下一页」
+         会让站点内部页码卡在 2（重绘后上一页按钮禁用、点不回去）；取消搜索放行真实接口时，
+         站点就带着这个 2 去请求第 2 页 → 屏幕直接变成第 2 页的真实数据。
+         处理：只要请求页 ≠ 屏幕页、且不是用户自己刚点过分页器，就按屏幕页回放（由我们纠正）。
+         用户自己点分页器（captured click / 跳页输入框回车）记在 state.pagUser，照常翻页。 */
+      if (state.username !== username) { state.page = page; state.pagUser = 0; }
+      state.username = username;
+      var userPaged = !state.probe && state.pagUser && (Date.now() - state.pagUser < 800);
+      var target = userPaged ? page : state.page;
+      var drift = target !== page;
+      if (userPaged) state.page = page;
+      page = target;
+
+      /* 全关且页码没漂 → 用真实接口 */
+      if (!interceptActive()) {
+        if (!drift) return;
+        /* 页码漂了但手头没有可回放的全量缓存 → 只能放行，屏幕以站点这页为准 */
+        if (!state.full || state.full.key !== username) { state.page = rawPage; return; }
+      }
 
       return {
         send: function (headers, complete) {
@@ -763,6 +788,9 @@
             done = true;
             if (timer) { clearTimeout(timer); timer = null; }
             rememberServed(json);
+            /* 以真正回放的 CurrentPage 为准（buildPayload 会按总页数夹住越界页） */
+            var pv = json && json.Value ? parseInt(json.Value.CurrentPage, 10) : 0;
+            if (pv) { state.page = pv; state.shownPage = pv; }
             complete(200, 'OK', { json: json || emptyPayload() });
           }
 
@@ -887,6 +915,17 @@
     return true;
   }
 
+  /* 让站点重新按我们缓存的数据渲染当前页。
+     探测式点击（next→prev）会被 transport 当成「站点内部页码漂移」而回放屏幕页，
+     所以这里连点两下只为了触发站点重绘；真正的翻页只认用户自己点分页器。 */
+  function probeClick(btn) {
+    if (!btn || btn.disabled) return false;
+    state.probe = true;
+    try { btn.click(); } catch (e) { return false; }
+    finally { state.probe = false; }
+    return true;
+  }
+
   function reloadList() {
     var grid = activeGrid();
     if (!grid) return false;
@@ -899,15 +938,16 @@
         var goNext = next && !next.disabled;
         var goBack = prev0 && !prev0.disabled;
         if (goNext || goBack) {
-          /* 走一个来回：请求两次都由我们拦截返回，没有真实网络开销 */
-          try { (goNext ? next : prev0).click(); } catch (e) { }
+          /* 走一个来回：请求两次都由我们拦截返回，没有真实网络开销。
+             请求页一律被 transport 纠正回 state.page（屏幕页），站点内部页码也跟着回正。 */
+          probeClick(goNext ? next : prev0);
           setTimeout(function () {
             var g2 = activeGrid();
             var p2 = g2 && paginationOf(g2);
             if (!p2) return;
             var b2 = p2.querySelectorAll('button');
             var back = goNext ? b2[0] : b2[b2.length - 1];
-            if (back && !back.disabled) { try { back.click(); } catch (e) { } }
+            probeClick(back);
           }, 80);
           return true;
         }
@@ -2214,6 +2254,7 @@
     var q = state.search;
     if (!q) {
       state.searchApplied = '';
+      state.page = 1;                              /* 取消搜索 → 固定回第 1 页（不管站点内部页码停在哪） */
       setHint('已取消搜索');
       refreshBar();
       reloadList();
@@ -2232,6 +2273,7 @@
 
     var changed = state.searchApplied !== q;
     state.searchApplied = q;
+    if (changed) state.page = 1;                   /* 新搜索词 → 从筛后的第 1 页看起 */
     setHint('匹配 ' + fmt(n) + ' 座，已在列表里只显示它们');
     refreshBar();
     if (changed) reloadList();
@@ -2306,6 +2348,7 @@
         e.stopPropagation();
         var lv = parseInt(this.getAttribute('data-lv'), 10);
         state.lvl = isNaN(lv) ? 0 : lv;
+        state.page = 1;                              /* 换等级筛选 → 从筛后的第 1 页看起 */
         lsSet(LS.lvl, String(state.lvl));
         closeLvPop();
         setHint(state.lvl === 0 ? '已取消等级筛选' :
@@ -2381,10 +2424,12 @@
       setHint(state.sfShow ? '已显示贡献星之力' : '已隐藏贡献星之力');
       if (state.sfShow && !state.full) kickLoad(state.username);
       decorate();
+      try { decorateTradeStar(); } catch (eSF) { }
     }
 
     refreshBar();
     if (needLoad) {
+      state.page = 1;                                /* 换排序 / 一键补塔开关 → 从第 1 页看起 */
       if (!state.full) kickLoad(state.username);
       else reloadList();
     }
@@ -4770,6 +4815,401 @@
     }
   }
 
+  /* ================= 9.5 ICO 发起人标注 =================
+     数据：chara/mvi|rai|mri/1/999999（首页 ICO 三个排序页签的接口），项里
+     Id(ICO id) / CharacterId / Name / Total / Users / UserId(发起人)；
+     三接口并集按 Id 去重 → byChar / byName 两个索引。
+     昵称：chara/initial/users/{icoId}/1/200 按 UserId 匹配（发起人不一定是注资
+     第一名，不能取首条；匿名可用）→ 按 icoId 缓存 10 分钟，失败 60s 内不重试。
+     兜底：用户 #id。组件附加模块也会装饰同一 DOM，看到对方 class 就跳过，
+     不叠两个标。 */
+  var ICO_TTL = 10 * 60 * 1000;
+  var ICO_FAIL_TTL = 60 * 1000;
+  var ICO_ORDER = ['mvi', 'rai', 'mri'];
+
+  function ensureIcoMap(cb) {
+    cb = cb || function () { };
+    var ic = state.ico;
+    var m = ic.map;
+    if (m && Date.now() - m.time < ICO_TTL) { cb(m); return; }
+    if (ic.loading) { ic.q.push(cb); return; }
+    if (Date.now() < ic.failT) { cb(m || null); return; }
+    ic.loading = true;
+    ic.q.push(cb);
+    var byId = {}, done = 0, okCnt = 0, finished = false;
+    function finish(okFlag) {
+      if (finished) return;
+      finished = true;
+      ic.loading = false;
+      var q = ic.q; ic.q = [];
+      if (okFlag && Object.keys(byId).length) {
+        if (m && m._byId) for (var k in m._byId) if (!byId[k]) byId[k] = m._byId[k];
+        var byChar = {}, byName = {}, n = 0;
+        for (var id in byId) {
+          var it = byId[id];
+          if (!it || !it.cid) continue;
+          n++;
+          byChar[String(it.cid)] = it;
+          if (it.name) byName[String(it.name)] = it;
+        }
+        ic.map = { byChar: byChar, byName: byName, _byId: byId, n: n, time: Date.now() };
+        ic.failT = 0;
+      } else {
+        okFlag = false;
+        ic.failT = Date.now() + ICO_FAIL_TTL;
+      }
+      for (var i = 0; i < q.length; i++) { try { q[i](okFlag ? ic.map : (m || null)); } catch (e) { } }
+    }
+    for (var oi = 0; oi < ICO_ORDER.length; oi++) {
+      (function (kind) {
+        apiGet('chara/' + kind + '/1/999999', function (d) {
+          if (d && d.State === 0 && d.Value && d.Value.length) {
+            okCnt++;
+            var arr = d.Value;
+            for (var j = 0; j < arr.length; j++) {
+              var it = arr[j];
+              if (!it || !it.Id || !it.CharacterId) continue;
+              var id = String(it.Id);
+              if (!byId[id]) {
+                byId[id] = {
+                  icoId: it.Id, userId: Number(it.UserId) || 0, name: it.Name || '',
+                  cid: it.CharacterId, total: Number(it.Total) || 0, users: Number(it.Users) || 0
+                };
+              }
+            }
+          }
+          done++;
+          if (done >= ICO_ORDER.length) finish(okCnt > 0);
+        });
+      })(ICO_ORDER[oi]);
+    }
+  }
+
+  function requestOrgNick(icoId, userId, cb) {
+    cb = cb || function () { };
+    icoId = Number(icoId) || 0;
+    userId = Number(userId) || 0;
+    if (!icoId || !userId) { cb(null); return; }
+    var ic = state.ico, c = ic.nicks[icoId];
+    if (c && c.ok && c.userId === userId && Date.now() - c.time < ICO_TTL) { cb(c); return; }
+    if (ic.nickQ[icoId]) { ic.nickQ[icoId].push(cb); return; }
+    if (Date.now() < (ic.nickFail[icoId] || 0)) { cb(c && c.userId === userId ? c : null); return; }
+    ic.nickQ[icoId] = [cb];
+    function finish(res) {
+      var q = ic.nickQ[icoId] || []; delete ic.nickQ[icoId];
+      if (res && res.ok) { ic.nicks[icoId] = res; ic.nickFail[icoId] = 0; }
+      else { res = null; ic.nickFail[icoId] = Date.now() + ICO_FAIL_TTL; }
+      for (var i = 0; i < q.length; i++) { try { q[i](res || ic.nicks[icoId] || null); } catch (e) { } }
+    }
+    function fromHit(hit) {
+      return {
+        ok: true, userId: userId,
+        nick: String((hit && (hit.NickName || hit.Name)) || ''),
+        name: String((hit && hit.Name) || ''),
+        amount: Number(hit && hit.Amount) || 0,
+        time: Date.now()
+      };
+    }
+    var maxPages = 1;
+    function searchPage(pg) {
+      apiGet('chara/initial/users/' + icoId + '/' + pg + '/200', function (d) {
+        if (!d || d.State !== 0 || !d.Value) {
+          if (pg === 1) { finish(null); return; }
+          finish(fromHit(null)); return;
+        }
+        var v = d.Value, items = v.Items || [];
+        if (pg === 1) maxPages = Math.min(6, Number(v.TotalPages) || 1);
+        for (var i = 0; i < items.length; i++) {
+          if (Number(items[i] && items[i].UserId) === userId) { finish(fromHit(items[i])); return; }
+        }
+        if (pg < maxPages) searchPage(pg + 1);
+        else finish(fromHit(null));
+      });
+    }
+    searchPage(1);
+  }
+
+  function orgTextOf(u, userId) {
+    if (u) {
+      var nick = String(u.nick || '').trim();
+      if (nick) return nick;
+      var nm = String(u.name || '').trim();
+      if (nm) return nm;
+    }
+    var id = (u && u.userId) || userId;
+    return id ? ('用户 #' + id) : '';
+  }
+  function orgTextFor(info) {
+    if (!info || !info.userId) return '';
+    var c = state.ico.nicks[info.icoId];
+    return orgTextOf(c && c.ok && c.userId === info.userId ? c : null, info.userId);
+  }
+  function icoChipOf(host) {
+    if (!host) return null;
+    var kids = host.children;
+    for (var i = 0; i < kids.length; i++) {
+      if (kids[i].classList && kids[i].classList.contains('tgsx-ico-org')) return kids[i];
+    }
+    return null;
+  }
+  function putIcoChip(host, info, withDot) {
+    if (!host || !info || !info.userId) return;
+    if (host.querySelector && host.querySelector('.tgx-ico-org')) return;   /* 组件附加模块已标 → 让位 */
+    var txt = orgTextFor(info);
+    var tip = 'ICO「' + (info.name || '') + '」发起人：' + txt + '（用户 #' + info.userId + '）';
+    var chip = icoChipOf(host);
+    if (!chip) {
+      chip = document.createElement('span');
+      chip.className = 'tgsx-ico-org';
+      host.appendChild(chip);
+    }
+    var key = txt + '|' + info.userId;
+    if (chip.__tgsxOrg !== key) {
+      chip.innerHTML = '<span>发起人</span>' + (withDot ? '<span>·</span>' : '') +
+        '<span class="tgsx-ico-org-nick" style="max-width:12em;overflow:hidden;text-overflow:ellipsis;">' + escHtml(txt) + '</span>';
+      chip.title = tip;
+      chip.__tgsxOrg = key;
+    }
+  }
+  function decorateIcoCard(el, info) {
+    if (!el || !info || !info.userId) return;
+    var nmEl = el.querySelector('span[title]');
+    var host = (nmEl && nmEl.parentNode) || el;
+    putIcoChip(host, info, true);
+  }
+  function decorateIcoBoxLine(hd, info) {
+    if (!hd || !info || !info.userId) return;
+    var infoBox = hd.querySelector('#tg-ico-box-header-info');
+    if (!infoBox) return;
+    if (infoBox.querySelector('.tgx-ico-org-line')) return;   /* 组件附加模块已标 */
+    var line = infoBox.querySelector('.tgsx-ico-org-line');
+    if (!line) {
+      line = document.createElement('div');
+      line.className = 'tgsx-ico-org-line';
+      infoBox.appendChild(line);
+    }
+    var txt = orgTextFor(info);
+    var key = txt + '|' + info.userId;
+    if (line.__tgsxOrg !== key) {
+      line.innerHTML = '<span>发起人：</span><span class="tgsx-ico-org-nick">' + escHtml(txt) + '</span>' +
+        '<span style="opacity:.6">（用户 #' + escHtml(String(info.userId)) + '）</span>';
+      line.title = 'ICO「' + (info.name || '') + '」发起人：' + txt + '（用户 #' + info.userId + '）';
+      line.__tgsxOrg = key;
+    }
+  }
+
+  /* 页面上是否出现 ICO 相关容器（没有就不必拉 ICO 映射，免得白打 3 个接口） */
+  function hasIcoDom() {
+    return !!(document.getElementById('tg-rakuen-home-ico-tab') || document.getElementById('tg-ico-box-header') ||
+      document.getElementById('tg-user-tinygrail') || document.getElementById('tg-rakuen-home-assets-tab') ||
+      document.querySelector('#tg-level-badge[title="ICO"]'));
+  }
+
+  /* ICO「显示发起人」开关（20261221b）：
+     按钮挂在 ICO 页签头部（`/ 最多资金` 标题后面），切换 .tgsx-ico-org 小标 /
+     .tgsx-ico-org-line 头部行 的显示与隐藏；状态存 tgsx_ico_org_v1（默认开，'0' 关）。
+     站点每次 setState 会整块换掉头部节点，所以按钮按幂等重挂、点击走文档级捕获监听
+     （不直接绑在按钮上，免得重绘后失效）；关掉只清本脚本自己的标，组件附加模块的
+     .tgx-ico-org / .tgx-ico-org-line 不碰。 */
+  function icoOrgOn() { return !!state.icoOrg; }
+
+  function clearIcoOrg() {
+    var olds = document.querySelectorAll('.tgsx-ico-org, .tgsx-ico-org-line');
+    for (var i = 0; i < olds.length; i++) {
+      if (olds[i].parentNode) olds[i].parentNode.removeChild(olds[i]);
+    }
+  }
+
+  function syncIcoOrgBtn() {
+    var hdr = document.getElementById('tg-rakuen-home-ico-tab-header');
+    if (!hdr) return;
+    var btn = document.getElementById('tgsx-ico-btn');
+    if (!btn) {
+      btn = document.createElement('span');
+      btn.id = 'tgsx-ico-btn';
+      btn.className = 'tgsx-ico-btn';
+      btn.setAttribute('role', 'button');
+      btn.textContent = '显示发起人';
+      btn.__tgsxTxt = '显示发起人';
+    }
+    var title = document.getElementById('tg-rakuen-home-ico-tab-title');
+    if (title && title.parentNode) {
+      if (title.nextElementSibling !== btn) title.parentNode.insertBefore(btn, title.nextElementSibling);
+    } else if (btn.parentNode !== hdr) {
+      hdr.appendChild(btn);
+    }
+    var onNow = icoOrgOn();
+    var cls = 'tgsx-ico-btn' + (onNow ? ' on' : '');
+    if (btn.className !== cls) btn.className = cls;
+    var tip = onNow ? 'ICO 发起人标当前：显示（点一下隐藏）' : 'ICO 发起人标当前：隐藏（点一下显示）';
+    if (btn.title !== tip) btn.title = tip;
+  }
+
+  function toggleIcoOrg() {
+    state.icoOrg = !state.icoOrg;
+    lsSet(LS.icoorg, state.icoOrg ? '1' : '0');
+    syncIcoOrgBtn();
+    if (!state.icoOrg) { clearIcoOrg(); return; }
+    decorateIco();
+  }
+
+  function decorateIco() {
+    syncIcoOrgBtn();
+    if (!hasIcoDom()) return;
+    if (!icoOrgOn()) { clearIcoOrg(); return; }
+    var ic = state.ico;
+    var m = ic.map;
+    if (!m) {
+      ensureIcoMap(function () { if (state.ico.map) scheduleSync(); });
+      return;
+    }
+    if (Date.now() - m.time >= ICO_TTL && !ic.loading) {
+      /* 过期：先照旧数据装饰，后台静默刷新 */
+      ensureIcoMap(function () { if (state.ico.map && state.ico.map !== m) scheduleSync(); });
+    }
+    var pending = {}, anyPending = false;
+    function need(info) {
+      if (!info || !info.userId) return;
+      var c = ic.nicks[info.icoId];
+      if (c && c.ok && c.userId === info.userId && Date.now() - c.time < ICO_TTL) return;
+      if (ic.nickQ[info.icoId]) return;
+      if (Date.now() < (ic.nickFail[info.icoId] || 0)) return;
+      var k = String(info.icoId);
+      if (!pending[k]) { pending[k] = info; anyPending = true; }
+    }
+    /* 1) 首页 ICO 页签卡片 */
+    var tab = document.getElementById('tg-rakuen-home-ico-tab');
+    if (tab) {
+      var cards = tab.querySelectorAll('[data-character-id]');
+      for (var i = 0; i < cards.length; i++) {
+        var el = cards[i];
+        var info = m.byChar[String(el.getAttribute('data-character-id') || '')];
+        if (!info) continue;
+        need(info);
+        decorateIcoCard(el, info);
+      }
+    }
+    /* 2) ICO 盒子头部 */
+    var hdrs = document.querySelectorAll('#tg-ico-box-header[data-character-id]');
+    for (var h = 0; h < hdrs.length; h++) {
+      var info2 = m.byChar[String(hdrs[h].getAttribute('data-character-id') || '')];
+      if (!info2) continue;
+      need(info2);
+      decorateIcoBoxLine(hdrs[h], info2);
+    }
+    /* 3) 我的资产 → ICO 页签（无 data-character-id，按名字匹配，只在「已筹集」项内认） */
+    var uts = document.querySelectorAll('#tg-user-tinygrail, #tg-rakuen-home-assets-tab');
+    for (var u = 0; u < uts.length; u++) {
+      var spans = uts[u].querySelectorAll('span.min-w-0.truncate');
+      for (var s2 = 0; s2 < spans.length; s2++) {
+        var sp = spans[s2];
+        var nm2 = String(sp.textContent || '').trim();
+        var info3 = m.byName[nm2];
+        if (!info3) continue;
+        var box3 = sp.parentNode, isIcoItem = false;
+        for (var up3 = 0; up3 < 3 && box3; up3++) {
+          if (String(box3.textContent || '').indexOf('已筹集') >= 0) { isIcoItem = true; break; }
+          box3 = box3.parentNode;
+        }
+        if (!isIcoItem) continue;
+        need(info3);
+        putIcoChip(sp.parentNode, info3, true);
+      }
+    }
+    /* 4) 收藏夹 / 搜索等列表：带 ico 徽章（#tg-level-badge[title="ICO"]）的卡片 */
+    var badges = document.querySelectorAll('#tg-level-badge[title="ICO"]');
+    for (var b = 0; b < badges.length; b++) {
+      var node = badges[b], found = null;
+      for (var up = 0; up < 4 && node && node.querySelector; up++) {
+        var nmSpan = node.querySelector('span[title]');
+        if (nmSpan) {
+          var nm3 = String(nmSpan.getAttribute('title') || nmSpan.textContent || '').trim();
+          if (m.byName[nm3]) { found = { el: node, nameEl: nmSpan, info: m.byName[nm3] }; break; }
+        }
+        node = node.parentNode;
+      }
+      if (!found) continue;
+      need(found.info);
+      putIcoChip(found.nameEl.parentNode || found.el, found.info, true);
+    }
+    /* 5) 异步补昵称：拉完后统一再跑一轮（命中缓存） */
+    if (anyPending) {
+      for (var k in pending) {
+        (function (inf) { requestOrgNick(inf.icoId, inf.userId, function () { scheduleSync(); }); })(pending[k]);
+      }
+    }
+  }
+
+  /* ================= 9.6 角色详情（角色交易盒）· 别人塔贡献的星之力 =================
+     站点 Temple / TempleLink 的星之力图标是绝对定位 div，title=`已贡献星之力: N`
+     （含 LINK 左右两侧）。这里贴一个 .tgsx-sfmark 小标（✦ N），只在「显示贡献」
+     开启时出现：本脚本 tgsx_sfshow_v1 或 组件 tg_temple_sfshow_v2 任一为 '1'。
+     组件附加模块也会标（.tgx-sfmark），看到对方已标就跳过该格，不叠两个。 */
+  function sfShowOn() {
+    return state.sfShow || lsGet('tg_temple_sfshow_v2', '0') === '1';
+  }
+  function parseSfTitle(t) {
+    if (!t) return null;
+    var m = /已贡献星之力\s*[:：]\s*([\d,]+)/.exec(String(t));
+    if (!m) return null;
+    return Number(String(m[1]).replace(/,/g, '')) || 0;
+  }
+  function clearSfMarks() {
+    var olds = document.querySelectorAll('.tgsx-sfmark');
+    for (var i = 0; i < olds.length; i++) {
+      if (olds[i].parentNode) olds[i].parentNode.removeChild(olds[i]);
+    }
+  }
+  function markSfHost(host, num) {
+    if (!host) return;
+    if (host.querySelector && host.querySelector('.tgx-sfmark')) return;   /* 组件附加模块已标 */
+    var mk = null, kids = host.children;
+    for (var i = 0; i < kids.length; i++) {
+      if (kids[i].classList && kids[i].classList.contains('tgsx-sfmark')) { mk = kids[i]; break; }
+    }
+    if (!mk) {
+      mk = document.createElement('span');
+      mk.className = 'tgsx-sfmark';
+      host.appendChild(mk);
+    }
+    var cls = 'tgsx-sfmark' + (num > 0 ? (num >= 10000 ? ' hi' : '') : ' zero');
+    if (mk.className !== cls) mk.className = cls;
+    var txt = '✦ ' + fmt(num);
+    if (mk.textContent !== txt) mk.textContent = txt;
+  }
+  function decorateTradeStar() {
+    if (!sfShowOn()) { clearSfMarks(); return; }
+    /* 1) 固定资产列表：每座塔 #tg-temple-star-forces[title] */
+    var sfEls = document.querySelectorAll('#tg-trade-box-temple-list #tg-temple-star-forces');
+    for (var i = 0; i < sfEls.length; i++) {
+      var el = sfEls[i];
+      var num = parseSfTitle(el.getAttribute('title') || el.title);
+      if (num === null) continue;
+      markSfHost(el, num);
+    }
+    /* 2) LINK 联名塔：左右两侧内 title=已贡献星之力 的绝对定位块 */
+    var linkSides = document.querySelectorAll('#tg-trade-box-link-content #tg-temple-link-left, #tg-trade-box-link-content #tg-temple-link-right');
+    for (var s = 0; s < linkSides.length; s++) {
+      var sideEl = linkSides[s];
+      var blocks = sideEl.querySelectorAll('div[title]');
+      for (var b = 0; b < blocks.length; b++) {
+        var blk = blocks[b];
+        if (String(blk.getAttribute('title') || '').indexOf('已贡献星之力') !== 0) continue;
+        var n2 = parseSfTitle(blk.getAttribute('title'));
+        if (n2 === null) continue;
+        if (/\brelative\b/.test(sideEl.className || '') || sideEl.classList.contains('tgsx-sf-rel') || (sideEl.style && sideEl.style.position === 'relative')) { }
+        else sideEl.classList.add('tgsx-sf-rel');
+        if (!blk.classList.contains('tgsx-tlink-sf')) blk.classList.add('tgsx-tlink-sf');
+        /* 左侧块贴着卡片左缘：小标必须向右伸进卡面，沿用「右锚点往左伸」会被
+           #tg-temple-link-left 的 overflow-hidden 裁掉（20261221b 修 32,000 被遮） */
+        var isLeft = sideEl.id === 'tg-temple-link-left';
+        if (isLeft && !blk.classList.contains('tgsx-tlink-l')) blk.classList.add('tgsx-tlink-l');
+        if (!isLeft && blk.classList.contains('tgsx-tlink-l')) blk.classList.remove('tgsx-tlink-l');
+        markSfHost(blk, n2);
+      }
+    }
+  }
+
   /* ================= 10. 主循环 ================= */
   var syncT = null;
   var syncing = false;
@@ -4786,6 +5226,8 @@
       syncLvPanel();
       decorateLog();
       decorateDuel();
+      decorateIco();
+      decorateTradeStar();
       if (state.mutTime && !state.mutT && !anyDialogOpen()) refreshAfterMut();
     } catch (e) {
       /* 站点结构变了也不能把页面搞崩 */
@@ -5077,14 +5519,54 @@
       '.tgsx-duel-name:hover,.tgsx-duel-more:hover{color:#e95690;}',
       'html[data-theme="dark"] .tgsx-duel-name:hover,html[data-theme="dark"] .tgsx-duel-more:hover{color:#ff9ab0;}',
       '.tgsx-duel-more{display:block;width:max-content;margin:2px auto 0;padding:1px 9px;border-radius:9px;font-size:11px;line-height:1.6;color:#b04a52;background:rgba(240,145,153,.13);cursor:pointer;user-select:none;}',
-      'html[data-theme="dark"] .tgsx-duel-more{color:#ffb3bb;background:rgba(196,86,106,.22);}'
+      'html[data-theme="dark"] .tgsx-duel-more{color:#ffb3bb;background:rgba(196,86,106,.22);}',
+      /* ICO 发起人标注 + 页签头部的「显示发起人」按钮 */
+      '.tgsx-ico-btn{cursor:pointer;user-select:none;display:inline-flex;align-items:center;padding:1px 9px;border-radius:10px;font-size:11px;line-height:1.6;font-weight:600;white-space:nowrap;background:rgba(0,0,0,.06);color:#777;border:1px solid transparent;transition:all .15s;}',
+      '.tgsx-ico-btn:hover{background:#f8cdd1;color:#b04a52;}',
+      '.tgsx-ico-btn.on{background:#F09199;color:#fff;box-shadow:0 1px 4px rgba(240,145,153,.45);}',
+      'html[data-theme="dark"] .tgsx-ico-btn{background:rgba(255,255,255,.08);color:#c9c9d4;}',
+      'html[data-theme="dark"] .tgsx-ico-btn:hover{background:#4a2b34;color:#ffb3bb;}',
+      'html[data-theme="dark"] .tgsx-ico-btn.on{background:#c4566a;color:#fff;}',
+      '.tgsx-ico-org{display:inline-flex;align-items:center;gap:3px;margin-left:6px;padding:0 6px;border-radius:8px;background:rgba(240,145,153,.14);color:#b04a52;font-size:10.5px;line-height:1.6;font-weight:600;white-space:nowrap;vertical-align:middle;max-width:100%;overflow:hidden;text-overflow:ellipsis;}',
+      'html[data-theme="dark"] .tgsx-ico-org{background:rgba(196,86,106,.24);color:#ffb3bb;}',
+      '.tgsx-ico-org-line{display:flex;align-items:center;gap:2px;margin-top:2px;color:#b04a52;font-size:11.5px;line-height:1.5;}',
+      '.tgsx-ico-org-line .tgsx-ico-org-nick{color:#8a5a2a;font-weight:600;max-width:14em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}',
+      'html[data-theme="dark"] .tgsx-ico-org-line{color:#ffb3bb;}',
+      'html[data-theme="dark"] .tgsx-ico-org-line .tgsx-ico-org-nick{color:#ffd08a;}',
+      /* 角色详情 · 别人塔贡献的星之力 */
+      '.tgsx-sfmark{position:absolute;right:-2px;bottom:-6px;z-index:5;display:inline-flex;align-items:center;gap:1px;padding:0 4px;border-radius:7px;background:rgba(255,255,255,.92);color:#b0741a;font:700 10px/1.5 system-ui,sans-serif;white-space:nowrap;box-shadow:0 1px 3px rgba(0,0,0,.35);pointer-events:none;}',
+      '.tgsx-sfmark.zero{color:#999;background:rgba(255,255,255,.7);font-weight:600;}',
+      '.tgsx-sfmark.hi{color:#8a5a00;background:#ffe27a;}',
+      '.tgsx-tlink-sf .tgsx-sfmark{right:-1px;bottom:-5px;font-size:9px;padding:0 3px;line-height:1.35;}',
+      '.tgsx-tlink-l .tgsx-sfmark{left:-1px;right:auto;}',
+      'html[data-theme="dark"] .tgsx-sfmark{background:rgba(20,24,34,.88);color:#ffd57a;}',
+      'html[data-theme="dark"] .tgsx-sfmark.zero{color:#9aa0ad;}',
+      'html[data-theme="dark"] .tgsx-sfmark.hi{color:#3a2a00;background:#ffd24d;}',
+      '.tgsx-sf-rel{position:relative;}'
     ].join('\n');
     (document.head || document.documentElement).appendChild(st);
   }
 
   /* ================= 11. 启动 ================= */
+  /* 用户自己点圣殿分页器 / 在「跳至 __ 页」回车 → 记下时刻，transport 以此区分「用户翻页」
+     与「站点内部页码漂移」（后者要按屏幕页纠正）。我们 reloadList 代点的（state.probe）不算。 */
+  function markUserPaged(e) {
+    if (state.probe) return;
+    var t = e.target;
+    if (!t || !t.closest) return;
+    if (t.closest('dialog, #tg-modal')) return;        /* 弹窗里（圣殿搜索等）的分页器不算 */
+    if (!t.closest('#tg-pagination')) return;
+    state.pagUser = Date.now();
+  }
   function boot() {
     ensureStyle();
+
+    document.addEventListener('click', markUserPaged, true);
+    document.addEventListener('keydown', function (e) {
+      if (e.key !== 'Enter') return;
+      var t = e.target;
+      if (t && t.tagName === 'INPUT' && t.closest && t.closest('#tg-pagination')) markUserPaged(e);
+    }, true);
 
     /* 点工具条外面 → 收起等级下拉（用捕获阶段，按钮内部自己 stopPropagation 也不影响） */
     document.addEventListener('click', function (e) {
@@ -5137,6 +5619,18 @@
       openCharDetail(cid);
     }, true);
 
+    /* ICO 页签头部的「显示发起人」按钮：捕获阶段接住（站点头部重绘会换掉节点，不能直接绑按钮） */
+    document.addEventListener('click', function (e) {
+      var t = e.target;
+      var btn = t && t.closest ? t.closest('#tgsx-ico-btn') : null;
+      if (!btn) return;
+      e.stopPropagation();
+      if (e.stopImmediatePropagation) e.stopImmediatePropagation();
+      e.preventDefault();
+      toggleIcoOrg();
+      setHint(state.icoOrg ? '已显示 ICO 发起人' : '已隐藏 ICO 发起人', 3000);
+    }, true);
+
     /* 站点的渲染是「整块 innerHTML 重刷」型的，用 MutationObserver 跟着走 */
     try {
       var mo = new MutationObserver(function () { scheduleSync(); });
@@ -5146,10 +5640,16 @@
     /* 兜底巡检：某些重渲染不一定改 DOM 结构，隔一会儿对一遍 */
     setInterval(function () {
       var grid = activeGrid();
-      if (!grid) return;
-      var bar = document.getElementById(BAR_ID);
-      var host = grid.parentElement;
-      if (!bar || bar.parentElement !== host || bar.nextElementSibling !== grid) scheduleSync();
+      if (grid) {
+        var bar = document.getElementById(BAR_ID);
+        var host = grid.parentElement;
+        if (!bar || bar.parentElement !== host || bar.nextElementSibling !== grid) scheduleSync();
+      }
+      /* ICO 卡片 / 角色交易盒：徽章文案异步补昵称、站点局部刷新时也补一轮 */
+      if (document.getElementById('tg-rakuen-home-ico-tab') || document.getElementById('tg-ico-box-header') ||
+          document.getElementById('tg-user-tinygrail') || document.getElementById('tg-rakuen-home-assets-tab') ||
+          document.getElementById('tg-trade-box-temple') || document.getElementById('tg-trade-box-link') ||
+          document.getElementById('tg-character-box')) scheduleSync();
     }, 1200);
 
     scheduleSync();
@@ -5158,7 +5658,7 @@
     setTimeout(sync, 300);
     setTimeout(sync, 1200);
 
-    console.log('[圣殿增强] 已启动（build ' + VERSION + '）');
+    console.log('[圣殿增强] 已启动（ICO 发起人 · 角色详情别人塔星之力 · build ' + VERSION + '）');
   }
 
   /* 调试 / 测试口（不覆盖同名对象，别的脚本也可以读） */
@@ -5252,6 +5752,18 @@
   window.__tgsx.collectDuelCards = collectDuelCards;
   window.__tgsx.duelIdOfName = duelIdOfName;
   window.__tgsx.duelApiPath = duelApiPath;
+  window.__tgsx.ico = state.ico;
+  window.__tgsx.ensureIcoMap = ensureIcoMap;
+  window.__tgsx.requestOrgNick = requestOrgNick;
+  window.__tgsx.orgTextOf = orgTextOf;
+  window.__tgsx.decorateIco = decorateIco;
+  window.__tgsx.icoOrgOn = icoOrgOn;
+  window.__tgsx.toggleIcoOrg = toggleIcoOrg;
+  window.__tgsx.syncIcoOrgBtn = syncIcoOrgBtn;
+  window.__tgsx.clearIcoOrg = clearIcoOrg;
+  window.__tgsx.sfShowOn = sfShowOn;
+  window.__tgsx.parseSfTitle = parseSfTitle;
+  window.__tgsx.decorateTradeStar = decorateTradeStar;
 
   if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', boot);
