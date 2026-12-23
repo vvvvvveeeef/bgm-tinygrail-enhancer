@@ -1,10 +1,10 @@
 // ==UserScript==
 // @name         小圣杯 · 圣殿增强（TinyGrail 站内版）
 // @namespace    tgs.temple.tinygrail
-// @version      20261221b
+// @version      20261223d
 // @updateURL    https://cdn.jsdelivr.net/gh/vvvvvveeeef/bgm-tinygrail-enhancer@main/%E5%B0%8F%E5%9C%A3%E6%9D%AF-%E5%9C%A3%E6%AE%BF%E5%A2%9E%E5%BC%BA-tinygrail.user.js
 // @downloadURL  https://cdn.jsdelivr.net/gh/vvvvvveeeef/bgm-tinygrail-enhancer@main/%E5%B0%8F%E5%9C%A3%E6%9D%AF-%E5%9C%A3%E6%AE%BF%E5%A2%9E%E5%BC%BA-tinygrail.user.js
-// @description  在 tinygrail.com「我的资产 → 圣殿」页签上加上：折叠工具条 / 等级筛选（Lv + ST1/ST2/ST3）/ 受损排序 / 显示贡献 / 贡献排序 / 精炼排序 / 等级信息面板 / 一键补塔 / 一键献祭 / 显示幻想乡 / 幻想乡排序 / 详情展开（打开单座圣殿自动展开更多操作并隐藏拆除）/ 刷新 / 圣殿搜索；站内用星光碎片 / 虚空道标 / 混沌魔方 / 星之力 / 精炼 / 献祭 / 拆除改动圣殿后自动清缓存并温和刷新（原卡片就地改数，不闪不跳滚动）；「星光碎片」选目标弹窗加多选批量充能（预览可补点数与目标塔缺口）/ 角色等级（Lv + ST1/ST2/ST3）/ 现价（Current）与价格排序 / 点击角色名看角色详情；「资产记录」弹窗的我的买单 / 我的卖单显示我的委托价与现价、按我的价格排序、统计超过 n 天的笔数与冻结资金 / 股数，并支持一键撤回；「圣殿对战」结算页 / 对战牌面点角色名看角色详情（角色交易盒）/ ICO 标出发起人（首页 ICO 页签 / ICO 盒子 / 我的资产 ICO / 收藏·搜索 ico 卡片；ICO 页签头部的「显示发起人」按钮可切换显隐）/ 角色详情（角色交易盒）标出别人塔贡献的星之力（含 LINK 联名塔两侧，随「显示贡献」开关）
+// @description  在 tinygrail.com「我的资产 → 圣殿」页签上加上：折叠工具条 / 等级筛选（Lv + ST1/ST2/ST3）/ 受损排序 / 显示贡献 / 贡献排序 / 精炼排序 / 等级信息面板 / 一键补塔 / 一键献祭 / 显示幻想乡 / 幻想乡排序 / 详情展开（打开单座圣殿自动展开更多操作并隐藏拆除）/ 刷新 / 圣殿搜索；站内用星光碎片 / 虚空道标 / 混沌魔方 / 星之力 / 精炼 / 献祭 / 拆除改动圣殿后自动清缓存并温和刷新（原卡片就地改数，不闪不跳滚动）；「星光碎片」选目标弹窗加多选批量充能（预览可补点数与目标塔缺口）/ 角色等级（Lv + ST1/ST2/ST3）/ 现价（Current）与价格排序 / ≥ 持股数输入框（只显示持股数 ≥ 输入数字的角色）/ 点击角色名看角色详情；「资产记录」弹窗的我的买单 / 我的卖单显示我的委托价与现价、按我的价格排序、统计超过 n 天的笔数与冻结资金 / 股数，并支持一键撤回；「圣殿对战」结算页 / 对战牌面点角色名看角色详情（角色交易盒）/ ICO 标出发起人（首页 ICO 页签 / ICO 盒子 / 我的资产 ICO / 收藏·搜索 ico 卡片；ICO 页签头部的「显示发起人」按钮可切换显隐）/ 角色详情（角色交易盒）标出别人塔贡献的星之力（含 LINK 联名塔两侧，随「显示贡献」开关） / 角色详情按需显示该角色的真实发行价（打开角色详情才拉 chara/charts，长期缓存，不在持股分析里预拉） / LINK 联名卡左右互换（个人 LINK 页每张卡右下角贴换序按钮，本机记忆，角色详情页的 LINK 卡同步） / 资产明细旁的「持股分析」按钮（按各角色盘口最高普通买单价从高到低排列我的持股，可按 ≥ 燃料价 / ≥ 输入买单价筛选（含等于），勾选后批量挂卖单卖给最高买单，提醒「现价最高买单不一定是最高买单」；一键献祭与持股分析列表点角色名可看角色详情）
 // @author       wuych
 // @match        https://tinygrail.com/*
 // @match        https://www.tinygrail.com/*
@@ -31,7 +31,7 @@
   window.__tgsxTemple = true;
 
   /* ================= 0. 常量 ================= */
-  var VERSION = '20261221b';
+  var VERSION = '20261223d';
   var API = 'https://tinygrail.com/api/';
   var CHUNK = 500;              /* 一次拉 500 条：稳妥，翻页偏移不会错位 */
   var MAX_PAGES = 60;           /* 安全上限：3 万座 */
@@ -55,7 +55,9 @@
     lvl: 'tgsx_lvl_v2',     /* 0 不限 / -1~-3 ST1~3 / 1~20 Lv（v2 与旧版 -1=不限 区分开） */
     expand: 'tgsx_detail_expand_v1',  /* 打开单个圣殿详情自动展开「更多操作」并隐藏「拆除」（默认开，'0' 关） */
     icoorg: 'tgsx_ico_org_v1',        /* ICO「显示发起人」开关（默认开，'0' 关 = 隐藏发起人标） */
-    fold: 'tgsx_fold_v1'
+    fold: 'tgsx_fold_v1',
+    linkswap: 'tgsx_linkswap_v1',     /* LINK 联名卡左右互换偏好（[{k:'小#大', left:'左角色id'}]，空 = 站点默认顺序） */
+    wealthhide: 'tgsx_wealth_hide_v1' /* 「我的资产 / 番市首富」顶部总资产卡片隐藏开关（'1' 隐藏，默认显示） */
   };
 
   function lsGet(k, d) {
@@ -1202,6 +1204,7 @@
   var pop = {
     level: 0,           /* 0 不限 / -1~-3 ST1~3 / 1..20 Lv */
     priceSort: 0,       /* 0 原状 / 1 低→高 / -1 高→低 */
+    minAmt: 0,          /* ≥ 持股数筛选：0 = 不限（20261223d） */
     key: '',            /* 缓存属于哪个用户名（与 state.username 对不上就不认） */
     items: null,
     map: null,
@@ -1249,7 +1252,7 @@
 
   function popActive() { return !!popEl() && popIsStardust(); }
 
-  function popFilterOn() { return pop.level !== 0 || pop.priceSort !== 0; }
+  function popFilterOn() { return pop.level !== 0 || pop.priceSort !== 0 || pop.minAmt > 0; }
 
   function fmtPrice(n) {
     n = Number(n) || 0;
@@ -1398,6 +1401,13 @@
       }
       arr = kept;
     }
+    if (pop.minAmt > 0) {
+      var keptM = [];
+      for (var im = 0; im < arr.length; im++) {
+        if ((Number(arr[im].UserTotal) || 0) >= pop.minAmt) keptM.push(arr[im]);
+      }
+      arr = keptM;
+    }
     if (pop.priceSort) {
       var pack = [];
       for (var j = 0; j < arr.length; j++) pack.push({ it: arr[j], i: j, p: popPriceOf(arr[j]) });
@@ -1441,6 +1451,7 @@
     bar.innerHTML =
       '<span class="tgsx-sfb-btn" data-sfb="lv" title="按角色等级筛选：只显示该等级的持股">等级：不限 ▾</span>' +
       '<span class="tgsx-sfb-btn" data-sfb="price" title="按现价排序：点一下 低→高，再点 高→低，再点 恢复原状">价格 ⇅</span>' +
+      '<label class="tgsx-sfb-minbox" title="只显示持股数 ≥ 输入数字的角色（留空＝不限）">≥<input type="number" class="tgsx-sfb-min" min="0" step="1" placeholder="持股数" value="' + (pop.minAmt > 0 ? pop.minAmt : '') + '"><span class="tgsx-sfb-minunit">股</span></label>' +
       '<span class="tgsx-sfb-stat"></span>' +
       '<div class="tgsx-sfb-pop" style="display:none"></div>';
 
@@ -1454,6 +1465,16 @@
       e.stopPropagation();
       if (act === 'lv') { togglePopLv(); return; }
       if (act === 'price') { cyclePopPrice(); return; }
+    });
+    bar.addEventListener('input', function (e) {
+      var t = e.target;
+      if (!t || !t.classList || !t.classList.contains('tgsx-sfb-min')) return;
+      var v = parseInt(t.value, 10);
+      var n = (isNaN(v) || v < 0) ? 0 : v;
+      if (n === pop.minAmt) return;
+      pop.minAmt = n;
+      renderPopBar();
+      kickPopReload();
     });
     return bar;
   }
@@ -1566,6 +1587,13 @@
     setText(pr, pop.priceSort > 0 ? '价格 ↑' : (pop.priceSort < 0 ? '价格 ↓' : '价格 ⇅'));
     if (pr) { if (pop.priceSort) pr.classList.add('on'); else pr.classList.remove('on'); }
 
+    var minInp = bar.querySelector('.tgsx-sfb-min');
+    if (minInp) {
+      var msv = pop.minAmt > 0 ? String(pop.minAmt) : '';
+      if (minInp.value !== msv && document.activeElement !== minInp) minInp.value = msv;
+      var mbox = minInp.parentNode;
+      if (mbox && mbox.classList) { if (pop.minAmt > 0) mbox.classList.add('on'); else mbox.classList.remove('on'); }
+    }
     var stat = bar.querySelector('.tgsx-sfb-stat');
     if (pop.items) setText(stat, fmt(mineFiltered().length) + ' / ' + fmt(pop.items.length) + ' 个角色');
     else setText(stat, pop.loading ? '正在加载我的持股…' : '');
@@ -2776,6 +2804,7 @@
   function closeAnyPanel() {
     try { closeFixPanel(); } catch (e) { }
     try { closeSacPanel(); } catch (e2) { }
+    try { closeAnPanel(); } catch (e3) { }
   }
   void closeAnyPanel;
 
@@ -3604,7 +3633,7 @@
       html += '<div class="tgs-sac-row' + cls + (on ? ' sel' : '') + '" data-cid="' + escapeAttr(r.cid) + '">' +
         '<input type="checkbox"' + (on ? ' checked' : '') + (r.need > 0 ? '' : ' disabled') + '>' +
         avaHtml(r.h) +
-        '<span class="tgs-sac-name">' + escapeAttr(r.name) +
+        '<span class="tgs-sac-name"><span class="tgsx-cname" data-tgsx-cid="' + escapeAttr(r.cid) + '" title="点击看角色详情">' + escapeAttr(r.name) + '</span>' +
           (r.lv ? ' <small>Lv' + r.lv + '</small>'
             : ' <small class="st">' + (r.S === 0 ? '未建塔' : 'ST') + '</small>') + '</span>' +
         '<span class="tgs-sac-meta">' + priceTxt + ' · 固产 ' + fmt(r.A) + '/' + fmt(r.S) + '</span>' +
@@ -3632,9 +3661,19 @@
   }
 
   function onSacRowClick(e) {
-    if (!sacUI || sacUI.running) return;
+    if (!sacUI) return;
     var t = e.target;
-    if (t && t.tagName === 'INPUT') return;
+    if (!t || !t.closest) return;
+    /* 20261223d：点角色名 → 打开站点角色详情（角色交易盒），不切换勾选 */
+    var nm = t.closest('.tgsx-cname');
+    if (nm && sacUI.root.contains(nm)) {
+      if (e.stopPropagation) e.stopPropagation();
+      var ncid = nm.getAttribute('data-tgsx-cid') || '';
+      if (ncid) openCharDetail(ncid);
+      return;
+    }
+    if (sacUI.running) return;
+    if (t.tagName === 'INPUT') return;
     var row = (t && t.closest) ? t.closest('.tgs-sac-row') : null;
     if (!row || !sacUI.root.contains(row)) return;
     var cid = row.getAttribute('data-cid');
@@ -3759,6 +3798,1017 @@
       });
     }
     next();
+  }
+
+/* ================= 9.8 持股分析 · 卖给最高买单（20261223d） =================
+     入口：「我的资产」页「资产明细」标题右边按钮 #tgsx-an-btn（syncAnBtn 幂等重挂）。
+     面板 #tgsx-anpop（标题栏可拖动，位置记 localStorage；双击标题栏复位）：
+       · 我的持股（UserAmount > 0）逐个拉 chara/depth/{cid}（并发 10，失败重试 1 次）→ 取「最高普通买单价」：
+         Bids 里 Amount > 0 且非冰山（Type !== 1）的最大 Price（同价多笔合并数量）；没有普通买单 = 不可卖。
+       · 这里不再预拉发行价（chara/charts 响应大，全量预拉太慢）；发行价改为在角色详情里按需查看（见 9.8c）。
+       · 先显示内容再加载剩余：持股 / 缓存命中的行先画出来（还没读到的显示「读取中…」），
+         盘口逐个读回来就补上（80ms 合并刷新一次，不阻塞整页）。
+       · 盘口缓存 localStorage 60 秒（重开面板 / 刷新页面直接复用）；「重读盘口」忽略缓存重拉。
+       · 按最高买单价从高到低排（读取中居中，无买单 / 读取失败沉底，不可勾选）；每页 48 个。
+       · 筛选（可叠加，都是 ≥ 含等于）：「≥ 燃料价」（按角色等级取站内 ICO 表最低拿股价，Lv0–4 统一 57.14）、
+         「≥ 输入框」（最高买单价 ≥ 输入数字）。
+       · 勾选 / 取消（点整行或复选框；点角色名 → 角色详情，不切换勾选）→ 确认层（提醒「现价最高买单不一定是最高买单」）
+         → 逐个 POST chara/ask/{cid}/{最高买单价}/{可用股数}（按该价挂卖单，等于卖给盘口出价最高的买单）。
+     执行完清圣殿 / 持股 / 盘口缓存并重拉。 */
+  var anUI = null;
+  /* 各等级「最低拿股价（燃料价）」：站内 ICO 等级表该列，同等级多行取最低一行；
+     Lv0–4 没有对应行（或更低），按用户口径统一用 Lv4 那行：57.14。
+     下标 = 角色等级；按用户口径 Lv12 及以上一律按 1537.45（Lv12 那档）算，不再往上加。 */
+  var AN_FUEL = [57.14, 57.14, 57.14, 57.14, 57.14, 76, 107.69, 150, 202.11, 334.4, 601.18, 948.84,
+    1537.45];
+  var AN_PAGE_SIZE = 48;     /* 每页 48 个 */
+  var AN_DEPTH_PAR = 10;     /* 盘口并发（实测站点 10~20 并发无 429，10 稳一点） */
+  var AN_DEPTH_RETRY = 1;    /* 单个盘口失败重试次数 */
+  var AN_DEPTH_TTL = 60 * 1000;     /* 盘口缓存 60 秒 */
+  var AN_DEPTH_GO = 15000;   /* 盘口单次请求兜底超时 */
+  var AN_DEPTH_LS = 'tgsx_an_depth_v1';   /* { cid: { p: 最高买单价|null, a: 数量, t: 缓存时间 } } */
+  var AN_POS_LS = 'tgsx_an_pos_v1';       /* { x, y } 面板上次拖动到的位置 */
+  var AN_DEPTH_MAX = 600;    /* 盘口缓存最多留 600 个角色（超出删最旧的） */
+
+  function anLsJson(key) {
+    try {
+      var raw = localStorage.getItem(key);
+      if (!raw) return null;
+      var o = JSON.parse(raw);
+      return (o && typeof o === 'object') ? o : null;
+    } catch (e) { return null; }
+  }
+  function anLsSetJson(key, obj) {
+    try { localStorage.setItem(key, JSON.stringify(obj)); } catch (e) { }
+  }
+  function anTrimObj(o, max) {
+    var keys = Object.keys(o);
+    if (keys.length <= max) return;
+    for (var i = 0; i < keys.length - max; i++) delete o[keys[i]];
+  }
+
+  /* ---------- 缓存：盘口（60 秒）/ 面板位置 ---------- */
+  var anDepthMem = null;   /* cid -> { p, a, t } */
+  var anSaveT = 0;         /* 300ms 合并写 localStorage */
+  function anDepthCache() {
+    if (anDepthMem) return anDepthMem;
+    var o = anLsJson(AN_DEPTH_LS);
+    anDepthMem = (o && typeof o === 'object') ? o : {};
+    return anDepthMem;
+  }
+  function anScheduleSave() {
+    if (anSaveT) return;
+    anSaveT = setTimeout(function () {
+      anSaveT = 0;
+      anLsSetJson(AN_DEPTH_LS, anDepthCache());
+    }, 300);
+  }
+  function anDepthRead(cid) {
+    var m = anDepthCache(), e = m[cid];
+    if (!e || typeof e !== 'object') return null;
+    var t = Number(e.t) || 0;
+    if (!(t > 0)) return null;
+    var now = Date.now();
+    if (now - t > AN_DEPTH_TTL || t - now > 60000) return null;   /* 过期（或时钟异常）→ 重新读 */
+    return { price: (e.p == null ? null : Number(e.p)), amount: Number(e.a) || 0 };
+  }
+  function anDepthPut(cid, price, amount) {
+    var m = anDepthCache();
+    m[cid] = { p: (price == null ? null : price), a: amount || 0, t: Date.now() };
+    anTrimObj(m, AN_DEPTH_MAX);
+    anScheduleSave();
+  }
+  function anClearDepthCache() {
+    anDepthMem = {};
+    try { localStorage.removeItem(AN_DEPTH_LS); } catch (e) { }
+  }
+  function anReadPos() {
+    var o = anLsJson(AN_POS_LS);
+    if (!o) return null;
+    var x = Number(o.x), y = Number(o.y);
+    if (!isFinite(x) || !isFinite(y)) return null;
+    return { x: x, y: y };
+  }
+  function anSavePos(x, y) { anLsSetJson(AN_POS_LS, { x: Math.round(x), y: Math.round(y) }); }
+  function anClearPos() { try { localStorage.removeItem(AN_POS_LS); } catch (e) { } }
+
+  function anFuelOf(lv) {
+    lv = parseInt(lv, 10);
+    if (!(lv >= 0)) lv = 0;
+    if (lv >= AN_FUEL.length) lv = AN_FUEL.length - 1;
+    return AN_FUEL[lv];
+  }
+
+  /* 盘口「最高普通买单」：Bids 中 Amount > 0 且非冰山（Type === 1 是冰山，站点显示 ₵--、不参与撮合）的最大 Price；
+     同价多笔合并数量；没有普通买单 → { price: null, amount: 0 } */
+  function anBestBid(val) {
+    var arr = (val && val.Bids) || [];
+    var best = null, amt = 0;
+    for (var i = 0; i < arr.length; i++) {
+      var b = arr[i] || {};
+      var p = Number(b.Price) || 0;
+      var a = Number(b.Amount) || 0;
+      if (!(p > 0) || !(a > 0)) continue;
+      if (b.Type === 1) continue;
+      if (best === null || p > best + 1e-9) { best = p; amt = a; }
+      else if (Math.abs(p - best) <= 1e-9) { amt += a; }
+    }
+    return { price: best, amount: amt };
+  }
+
+  /* 「资产明细」标题右边的新按钮：站点整块重绘会换掉节点 → 每轮 sync 幂等重挂 */
+  function syncAnBtn() {
+    var host = document.getElementById('tg-rakuen-home-assets-tab');
+    if (!host) return;
+    var title = null;
+    var divs = host.querySelectorAll('div.text-sm.font-semibold');
+    for (var i = 0; i < divs.length; i++) {
+      var tx = String(divs[i].textContent || '').replace(/^\s+/, '');
+      if (tx.indexOf('资产明细') === 0) { title = divs[i]; break; }
+    }
+    if (!title || !title.parentNode) return;
+    var btn = document.getElementById('tgsx-an-btn');
+    if (!btn) {
+      btn = document.createElement('span');
+      btn.id = 'tgsx-an-btn';
+      btn.className = 'tgsx-an-btn';
+      btn.setAttribute('role', 'button');
+      btn.textContent = '持股分析';
+    }
+    if (btn.parentNode !== title.parentNode || btn.previousSibling !== title) {
+      title.parentNode.insertBefore(btn, title.nextSibling);
+    }
+    var onNow = !!anUI;
+    var cls = 'tgsx-an-btn' + (onNow ? ' on' : '');
+    if (btn.className !== cls) btn.className = cls;
+    var tip = onNow ? '持股分析面板开着（点一下收起）' : '分析我的持股：按盘口最高买单价从高到低排行，可按 ≥ 燃料价 / ≥ 输入买单价筛选，勾选后批量卖给最高买单（点名字看角色详情）';
+    if (btn.title !== tip) btn.title = tip;
+  }
+
+  function startAn() {
+    if (!state.username) {
+      apiGet('chara/user/assets', function (d) {
+        var name = d && d.State === 0 && d.Value ? (d.Value.Name || '') : '';
+        if (!name) { setHint('拿不到用户名，先翻一页圣殿列表再试'); return; }
+        state.username = name;
+        startAn();
+      });
+      return;
+    }
+    openAnPanel();
+  }
+
+  function dropAnPanel() {
+    if (anUI && anUI.__unbindDrag) { try { anUI.__unbindDrag(); } catch (e) { } }
+    if (anUI && anUI.__onResize) { try { window.removeEventListener('resize', anUI.__onResize); } catch (e2) { } }
+    anUI = null;
+    var old = document.getElementById('tgsx-anpop');
+    if (old && old.parentNode) old.parentNode.removeChild(old);
+  }
+  function closeAnPanel() {
+    dropAnPanel();
+    refreshBar();
+    syncAnBtn();
+  }
+
+  /* ---------- 面板位置：拖动 / 复位 / 夹回视口 ---------- */
+  function anClampXY(box, x, y) {
+    var vw = window.innerWidth || 1024, vh = window.innerHeight || 768;
+    var bw = box.offsetWidth || 0, bh = box.offsetHeight || 0;
+    var keepX = Math.min(120, bw), keepY = Math.min(36, bh);
+    x = clamp(Number(x) || 0, keepX - bw, vw - keepX);
+    y = clamp(Number(y) || 0, 0, Math.max(0, vh - keepY));
+    return { x: Math.round(x), y: Math.round(y) };
+  }
+  function anApplyPos(box, x, y) {
+    box.style.position = 'fixed';
+    box.style.left = Math.round(x) + 'px';
+    box.style.top = Math.round(y) + 'px';
+    box.style.margin = '0';
+  }
+  function anResetPos(box) {
+    box.style.position = ''; box.style.left = ''; box.style.top = ''; box.style.margin = '';
+  }
+  function anRefitPos() {
+    if (!anUI || !anUI.pos) return;
+    var box = anUI.root.querySelector('.tgs-an-box');
+    if (!box) return;
+    var p = anClampXY(box, anUI.pos.x, anUI.pos.y);
+    anApplyPos(box, p.x, p.y);
+    anUI.pos = p;
+  }
+  /* 标题栏按住拖动；双击复位（清除记住的位置）。返回解绑函数（关面板时调用） */
+  function anBindDrag(box) {
+    var head = box.querySelector('.tgs-an-head');
+    if (!head) return function () { };
+    var drag = null;
+    function onDown(e) {
+      if (e.button != null && e.button !== 0) return;
+      var t = e.target;
+      if (t && t.closest && t.closest('.tgs-an-close')) return;
+      var rect = box.getBoundingClientRect ? box.getBoundingClientRect() : { left: 0, top: 0 };
+      drag = { sx: Number(e.clientX) || 0, sy: Number(e.clientY) || 0, ox: rect.left || 0, oy: rect.top || 0 };
+      anApplyPos(box, drag.ox, drag.oy);
+      if (anUI) anUI.dragging = true;
+      if (e.preventDefault) e.preventDefault();
+    }
+    function onMove(e) {
+      if (!drag) return;
+      var p = anClampXY(box, drag.ox + ((Number(e.clientX) || 0) - drag.sx), drag.oy + ((Number(e.clientY) || 0) - drag.sy));
+      anApplyPos(box, p.x, p.y);
+      if (anUI) anUI.pos = p;
+    }
+    function onUp() {
+      if (!drag) return;
+      drag = null;
+      if (anUI) { anUI.dragging = false; if (anUI.pos) anSavePos(anUI.pos.x, anUI.pos.y); }
+    }
+    function onDbl(e) {
+      var t = e.target;
+      if (t && t.closest && t.closest('.tgs-an-close')) return;
+      anResetPos(box);
+      anClearPos();
+      if (anUI) anUI.pos = null;
+    }
+    head.addEventListener('mousedown', onDown);
+    head.addEventListener('dblclick', onDbl);
+    document.addEventListener('mousemove', onMove);
+    document.addEventListener('mouseup', onUp);
+    return function () {
+      document.removeEventListener('mousemove', onMove);
+      document.removeEventListener('mouseup', onUp);
+    };
+  }
+
+  function openAnPanel() {
+    dropAnPanel();
+    var root = document.createElement('div');
+    root.id = 'tgsx-anpop';
+    root.innerHTML =
+      '<div class="tgs-an-box">' +
+        '<div class="tgs-an-head" title="按住标题栏拖动窗口；双击标题栏复位">' +
+          '<span class="tgs-an-grip">⋮⋮</span>' +
+          '<span class="tgs-an-title">持股分析 · 卖给最高买单<small class="tgs-an-dragtip">可拖动 · 双击复位</small></span>' +
+          '<span class="tgs-an-close" title="关闭">×</span></div>' +
+        '<div class="tgs-an-sub">按每个角色盘口「最高普通买单价」从高到低排列；勾选后按这个价格挂卖单（股数 = 可用全部），也就是卖给盘口出价最高的买单。<br>' +
+          '<b class="tgs-an-alert">⚠ 提醒：现价最高买单不一定是最高买单</b> —— 排序 / 定价用的是盘口最高买单价，不是「现价」（Current）；两者可能差很多，也可能一笔普通买单都没有（无买单的排在最后，不能卖）。<br>' +
+          '筛选可叠加，都是 ≥（含等于）：「≥ 燃料价」按角色等级取站内 ICO 表最低拿股价（Lv5 76 / Lv6 107.69 / Lv7 150 / Lv8 202.11 / Lv9 334.4 …；Lv0–4 统一 57.14，Lv12 及以上统一按 1537.45）；「≥ 输入框」按最高买单价筛。想看某个角色的<b>发行价</b>，点它的名字打开角色详情（按需读取，不在这个面板里预拉）。<br>' +
+          '持股行立即显示，盘口逐个读回来就补上（不用等全部读完）；盘口缓存 60 秒；每页 48 个。</div>' +
+        '<div class="tgs-an-flt">' +
+          '<span class="tgs-an-chip" data-f="fuel" title="只留下 最高买单价 ≥ 该角色等级燃料价（最低拿股价）的持股（含等于；Lv0–4 按 57.14，Lv12 及以上按 1537.45）">≥ 燃料价</span>' +
+          '<label class="tgs-an-minbox" title="只留下 最高买单价 ≥ 输入数字 的持股（留空＝不限）">≥<input type="number" class="tgs-an-min" min="0" step="any" placeholder="买单价"><span class="tgs-an-minunit">₵</span></label>' +
+          '<span class="tgs-an-stat">…</span>' +
+        '</div>' +
+        '<div class="tgs-an-bar">' +
+          '<span class="tgs-an-btn" data-do="all" title="勾选当前筛选结果里所有能卖（有普通买单）的持股（跨页生效）">筛选并全选</span>' +
+          '<span class="tgs-an-btn" data-do="clear">清空选择</span>' +
+          '<span class="tgs-an-btn" data-do="reload" title="忽略 60 秒盘口缓存，重新读取全部盘口">重读盘口</span>' +
+        '</div>' +
+        '<div class="tgs-an-body"><div class="tgs-an-empty">加载持股中…</div></div>' +
+        '<div class="tgs-an-pager"></div>' +
+        '<div class="tgs-an-foot">' +
+          '<div class="tgs-an-info">…</div>' +
+          '<div class="tgs-an-btn cancel">取消</div>' +
+          '<div class="tgs-an-btn ok disabled">确认卖出</div>' +
+        '</div>' +
+      '</div>';
+    document.body.appendChild(root);
+    var box = root.querySelector('.tgs-an-box');
+
+    anUI = {
+      root: root, holdings: null, holdErr: false, loaded: false,
+      rows: [], rowMap: {}, sel: {}, running: false, confirming: false, finished: false,
+      fFuel: false, minBid: 0, page: 1,
+      phase: 'hold', total: 0, dDone: 0, dFail: 0,
+      pos: null, dragging: false, depthGen: 0, __unbindDrag: null, __onResize: null
+    };
+
+    /* 上次拖动到的位置（夹回当前视口） */
+    var sp = anReadPos();
+    if (sp) { var p0 = anClampXY(box, sp.x, sp.y); anApplyPos(box, p0.x, p0.y); anUI.pos = p0; }
+    anUI.__unbindDrag = anBindDrag(box);
+    anUI.__onResize = function () { if (anUI) anRefitPos(); };
+    window.addEventListener('resize', anUI.__onResize);
+
+    root.querySelector('.tgs-an-close').addEventListener('click', closeAnPanel);
+    root.querySelector('.tgs-an-btn.cancel').addEventListener('click', closeAnPanel);
+    root.querySelector('.tgs-an-btn.ok').addEventListener('click', function () {
+      if (!anUI || anUI.running || anUI.finished) return;
+      if (anUI.confirming) runAn();
+      else openAnConfirm();
+    });
+    root.querySelectorAll('.tgs-an-flt .tgs-an-chip').forEach(function (chip) {
+      chip.addEventListener('click', function () {
+        if (!anUI || anUI.running) return;
+        if (chip.getAttribute('data-f') === 'fuel') anUI.fFuel = !anUI.fFuel;
+        anUI.confirming = false;
+        anUI.page = 1;
+        pruneAnSel();
+        renderAnChips();
+        renderAnList();
+        updateAnInfo();
+      });
+    });
+    var minInp = root.querySelector('.tgs-an-min');
+    minInp.addEventListener('input', function () {
+      if (!anUI || anUI.running) return;
+      var v = parseFloat(minInp.value);
+      var n = (isNaN(v) || v <= 0) ? 0 : v;
+      if (n === anUI.minBid) return;
+      anUI.minBid = n;
+      anUI.confirming = false;
+      anUI.page = 1;
+      pruneAnSel();
+      renderAnChips();
+      renderAnList();
+      updateAnInfo();
+    });
+    root.querySelector('.tgs-an-pager').addEventListener('click', function (e) {
+      if (!anUI || anUI.running || anUI.confirming) return;
+      var t = e.target && e.target.closest ? e.target.closest('.tgs-an-pgbtn') : null;
+      if (!t || t.classList.contains('disabled')) return;
+      var np = (parseInt(anUI.page, 10) || 1) + (t.getAttribute('data-pg') === 'prev' ? -1 : 1);
+      if (np === anUI.page) return;
+      anUI.page = np;
+      var b = root.querySelector('.tgs-an-body');
+      if (b) b.scrollTop = 0;
+      renderAnList();
+      updateAnInfo();
+    });
+    root.querySelectorAll('.tgs-an-bar .tgs-an-btn').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        if (!anUI || anUI.running) return;
+        var act = btn.getAttribute('data-do');
+        if (act === 'reload') {
+          /* 忽略盘口缓存重新读 */
+          anClearDepthCache();
+          var rs = anUI.rows;
+          for (var j = 0; j < rs.length; j++) { rs[j].bid = null; rs[j].bidAmt = 0; rs[j].depth = 0; }
+          anUI.dDone = 0; anUI.dFail = 0; anUI.finished = false;
+          anUI.confirming = false;
+          anUI.phase = rs.length ? 'depth' : 'ready';
+          pruneAnSel();
+          sortAnRows();
+          renderAnList();
+          updateAnInfo();
+          if (rs.length) loadAnDepth();
+          return;
+        }
+        if (act === 'all') {
+          var vis = anVisible(), n = 0;
+          for (var i = 0; i < vis.length; i++) {
+            var r = vis[i];
+            if (r.bid != null && r.shares > 0) { anUI.sel[r.cid] = 1; n++; }
+          }
+          if (!n) setHint(anUI.rows.length ? (anUI.phase !== 'ready' ? '盘口还没读完：先等一会儿，或先勾已经有买单的行' : '当前筛选条件下没有可卖的持股（要盘口有普通买单）') : '没有可用持股');
+        } else if (act === 'clear') {
+          anUI.sel = {};
+        }
+        anUI.confirming = false;
+        renderAnList();
+        updateAnInfo();
+      });
+    });
+
+    var body = root.querySelector('.tgs-an-body');
+    body.addEventListener('click', onAnRowClick);
+    body.addEventListener('change', onAnCbChange);
+
+    renderAnChips();
+    renderAnList();
+    updateAnInfo();
+    syncAnBtn();
+    loadHoldAll(function (ok, items) {
+      if (!anUI || anUI.root !== root) return;
+      var arr = [];
+      if (ok && items) {
+        for (var k = 0; k < items.length; k++) if ((Number(items[k].UserAmount) || 0) > 0) arr.push(items[k]);
+      }
+      anUI.holdErr = !ok;
+      anUI.holdings = arr;
+      anUI.loaded = true;
+      buildAnRows();
+      sortAnRows();
+      pruneAnSel();
+      renderAnList();
+      updateAnInfo();
+      anRefitPos();
+      loadAnDepth();
+    }, false);
+  }
+
+  function buildAnRows() {
+    if (!anUI) return;
+    var hs = anUI.holdings || [];
+    var rows = [];
+    for (var i = 0; i < hs.length; i++) {
+      var h = hs[i];
+      var cid = cidOf(h);
+      if (!cid) continue;
+      var r = {
+        cid: cid, h: h, name: h.Name || ('#' + cid),
+        lv: Number(h.Level) || 0,
+        cur: popPriceOf(h),
+        shares: Number(h.UserAmount) || 0,
+        bid: null, bidAmt: 0, depth: 0   /* 0 未读（读取中）/ 1 已读（bid 为 null = 无买单）/ 2 失败 */
+      };
+      /* 盘口缓存命中：立即填上，不用等 */
+      var dc = anDepthRead(cid);
+      if (dc) { r.bid = dc.price; r.bidAmt = dc.amount; r.depth = 1; }
+      rows.push(r);
+    }
+    anUI.rows = rows;
+    anUI.rowMap = {};
+    anUI.sel = {};
+    anUI.page = 1;
+    anUI.confirming = false;
+    anUI.finished = false;
+    var dDone = 0;
+    for (var j = 0; j < rows.length; j++) if (rows[j].depth !== 0) dDone++;
+    anUI.total = rows.length;
+    anUI.dDone = dDone; anUI.dFail = 0;
+    anUI.phase = rows.length ? 'depth' : 'ready';
+  }
+
+  function fetchDepth(cid, tries, cb) {
+    var done = false;
+    var guard = setTimeout(function () {
+      if (done) return;
+      done = true;
+      cb(null);
+    }, AN_DEPTH_GO);
+    apiGet('chara/depth/' + cid, function (d) {
+      if (done) return;
+      clearTimeout(guard);
+      done = true;
+      if (d && d.State === 0 && d.Value) { cb(d.Value); return; }
+      if (tries > 0) { setTimeout(function () { fetchDepth(cid, tries - 1, cb); }, 300); return; }
+      cb(null);
+    });
+  }
+
+  var anRenderT = 0;
+  /* 结果逐个回来 → 80ms 合并刷新一次（排序 / 重绘当前页 / 统计）；确认层 / 执行中不重绘 body */
+  function scheduleAnRender() {
+    if (anRenderT) return;
+    anRenderT = setTimeout(function () {
+      anRenderT = 0;
+      if (!anUI) return;
+      if (anUI.confirming || anUI.running) { updateAnInfo(); return; }
+      sortAnRows();
+      pruneAnSel();
+      renderAnList();
+      updateAnInfo();
+    }, 80);
+  }
+
+  function loadAnDepth() {
+    if (!anUI) return;
+    var root = anUI.root;
+    var rows = anUI.rows;
+    var gen = ++anUI.depthGen;
+    if (!rows.length) { anUI.phase = 'ready'; anUI.dDone = 0; renderAnList(); updateAnInfo(); return; }
+    var queue = [];
+    for (var i = 0; i < rows.length; i++) if (!rows[i].depth) queue.push(rows[i]);
+    if (!queue.length) {
+      anUI.phase = 'ready';
+      sortAnRows(); pruneAnSel(); renderAnList(); updateAnInfo();
+      return;
+    }
+    anUI.phase = 'depth';
+    renderAnList();
+    updateAnInfo();
+    var next = 0, active = 0;
+    function pump() {
+      if (!anUI || anUI.root !== root || anUI.depthGen !== gen) return;
+      while (active < AN_DEPTH_PAR && next < queue.length) {
+        (function (r) {
+          active++;
+          fetchDepth(r.cid, AN_DEPTH_RETRY, function (val) {
+            active--;
+            if (!anUI || anUI.root !== root || anUI.depthGen !== gen) return;
+            if (val) {
+              var bb = anBestBid(val);
+              r.bid = bb.price; r.bidAmt = bb.amount; r.depth = 1;
+              anDepthPut(r.cid, bb.price, bb.amount);
+            } else {
+              r.bid = null; r.bidAmt = 0; r.depth = 2; anUI.dFail++;
+            }
+            anUI.dDone++;
+            if (anUI.dDone >= anUI.total) {
+              anUI.phase = 'ready';
+              scheduleAnRender();
+            } else {
+              scheduleAnRender();
+            }
+            pump();
+          });
+        })(queue[next++]);
+      }
+    }
+    pump();
+  }
+
+  function sortAnRows() {
+    if (!anUI) return;
+    function grp(r) {
+      if (r.bid != null) return 0;
+      if (r.depth === 0) return 1;   /* 读取中（还没读到盘口） */
+      if (r.depth === 1) return 2;   /* 无买单 */
+      return 3;                      /* 读取失败 */
+    }
+    anUI.rows.sort(function (x, y) {
+      var gx = grp(x), gy = grp(y);
+      if (gx !== gy) return gx - gy;                     /* 有买单的在前；读取中居中；无买单 / 读取失败沉底 */
+      if (gx === 0 && Math.abs(y.bid - x.bid) > 1e-9) return y.bid - x.bid;   /* 最高买单价 高 → 低 */
+      if (y.shares !== x.shares) return y.shares - x.shares;
+      return String(x.cid).localeCompare(String(y.cid));
+    });
+  }
+
+  /* 单行是否通过当前筛选（两个条件叠加，都是 ≥ 含等于） */
+  function anRowPass(r) {
+    if (!anUI) return false;
+    if (anUI.fFuel && (r.bid == null || r.bid < anFuelOf(r.lv) - 1e-9)) return false;
+    if (anUI.minBid > 0 && (r.bid == null || r.bid < anUI.minBid - 1e-9)) return false;
+    return true;
+  }
+  function anVisible() {
+    var out = [];
+    if (!anUI) return out;
+    for (var i = 0; i < anUI.rows.length; i++) if (anRowPass(anUI.rows[i])) out.push(anUI.rows[i]);
+    return out;
+  }
+  function pruneAnSel() {
+    if (!anUI) return;
+    var keep = {};
+    var vis = anVisible();
+    for (var i = 0; i < vis.length; i++) {
+      var r = vis[i];
+      if (anUI.sel[r.cid] && r.bid != null && r.shares > 0) keep[r.cid] = 1;
+    }
+    anUI.sel = keep;
+  }
+  function anSelected() {
+    var plan = [];
+    if (!anUI) return plan;
+    var vis = anVisible();
+    for (var i = 0; i < vis.length; i++) {
+      var r = vis[i];
+      if (anUI.sel[r.cid] && r.bid != null && r.shares > 0) plan.push(r);
+    }
+    return plan;
+  }
+  function anMoney(n) {
+    n = Math.round((Number(n) || 0) * 100) / 100;
+    var neg = n < 0; n = Math.abs(n);
+    var i = Math.floor(n), f = Math.round((n - i) * 100);
+    if (f === 100) { i++; f = 0; }
+    return (neg ? '-' : '') + '₵' + fmt(i) + '.' + (f < 10 ? '0' : '') + f;
+  }
+  /* 价格显示：整数不带小数（₵510），有零头保留两位（₵128.49） */
+  function anPriceTxt(n) {
+    n = Math.round((Number(n) || 0) * 100) / 100;
+    if (Math.abs(n - Math.round(n)) < 1e-9) return '₵' + fmt(Math.round(n));
+    return '₵' + n.toFixed(2);
+  }
+
+  function renderAnChips() {
+    if (!anUI) return;
+    anUI.root.querySelectorAll('.tgs-an-flt .tgs-an-chip').forEach(function (chip) {
+      var isOn = chip.getAttribute('data-f') === 'fuel' ? anUI.fFuel : false;
+      chip.classList.toggle('on', isOn);
+    });
+    var box = anUI.root.querySelector('.tgs-an-minbox');
+    if (box) box.classList.toggle('on', anUI.minBid > 0);
+  }
+
+  function anPagerHtml(visN, pages, pg, from, to) {
+    return '<span class="tgs-an-pgbtn' + (pg <= 1 ? ' disabled' : '') + '" data-pg="prev" title="上一页">‹ 上一页</span>' +
+      '<span class="tgs-an-pginfo">第 ' + pg + ' / ' + pages + ' 页 · 本页 ' + (from + 1) + '–' + to + ' / 共 ' + fmt(visN) + ' 条（每页 ' + AN_PAGE_SIZE + ' 个）</span>' +
+      '<span class="tgs-an-pgbtn' + (pg >= pages ? ' disabled' : '') + '" data-pg="next" title="下一页">下一页 ›</span>';
+  }
+
+  function renderAnList() {
+    if (!anUI) return;
+    var body = anUI.root.querySelector('.tgs-an-body');
+    if (!body) return;
+    var pager = anUI.root.querySelector('.tgs-an-pager');
+    function setPager(html) { if (pager) pager.innerHTML = html; }
+    if (!anUI.loaded) { anUI.rowMap = {}; setPager(''); body.innerHTML = '<div class="tgs-an-empty">加载持股中…</div>'; return; }
+    if (anUI.holdErr) { anUI.rowMap = {}; setPager(''); body.innerHTML = '<div class="tgs-an-empty">持股加载失败，请刷新重试</div>'; return; }
+    if (!anUI.rows.length) { anUI.rowMap = {}; setPager(''); body.innerHTML = '<div class="tgs-an-empty">没有可用持股（可用股 &gt; 0）</div>'; return; }
+    var vis = anVisible();
+    if (!vis.length) {
+      anUI.rowMap = {}; setPager('');
+      body.innerHTML = '<div class="tgs-an-empty">没有符合筛选条件的持股</div>';
+      return;
+    }
+    var pages = Math.max(1, Math.ceil(vis.length / AN_PAGE_SIZE));
+    var pg = anUI.page = clamp(parseInt(anUI.page, 10) || 1, 1, pages);
+    var from = (pg - 1) * AN_PAGE_SIZE, to = Math.min(vis.length, from + AN_PAGE_SIZE);
+    var html = '', rowMap = anUI.rowMap = {};
+    for (var i = from; i < to; i++) {
+      var r = vis[i];
+      rowMap[r.cid] = r;
+      var sellable = r.bid != null && r.shares > 0;
+      var on = !!anUI.sel[r.cid];
+      var rd = r.depth === 0;
+      var cls = sellable ? '' : (rd ? ' wait' : (r.depth === 2 ? ' err' : ' nobid'));
+      var curTxt = r.cur != null ? anPriceTxt(r.cur) : '—';
+      var bidTxt = r.bid != null ? anPriceTxt(r.bid) : (rd ? '读取中…' : (r.depth === 2 ? '读取失败' : '无买单'));
+      var fue = anFuelOf(r.lv);
+      var thrHtml;
+      if (r.bid != null) {
+        var okF = r.bid >= fue - 1e-9;
+        thrHtml = '<i class="' + (okF ? 'yes' : 'no') + '" title="燃料价（最低拿股价）' + anPriceTxt(fue) + '（≥ 含等于）">燃料价 ' + anPriceTxt(fue) + ' ' + (okF ? '✓' : '✗') + '</i>';
+      } else {
+        thrHtml = '<i class="no" title="没有普通买单 / 还没读到盘口，不能卖">燃料价 ' + anPriceTxt(fue) + '</i>';
+      }
+      html += '<div class="tgs-an-row' + cls + (on ? ' sel' : '') + '" data-cid="' + escapeAttr(r.cid) + '">' +
+        '<input type="checkbox"' + (on ? ' checked' : '') + (sellable ? '' : ' disabled') + '>' +
+        avaHtml(r.h) +
+        '<span class="tgs-an-name"><span class="tgsx-cname" data-tgsx-cid="' + escapeAttr(r.cid) + '" title="点击看角色详情">' + escapeAttr(r.name) + '</span>' +
+          (r.lv ? ' <small>Lv' + r.lv + '</small>' : ' <small class="st">ST</small>') + '</span>' +
+        '<span class="tgs-an-meta" title="现价 = Current；最高买单 = 盘口最高普通买单价（不等于现价）">现价 ' + curTxt + ' · 最高买单 <b>' + bidTxt + '</b>' +
+          (r.bid != null && r.bidAmt > 0 ? ' <i>×' + fmt(r.bidAmt) + '</i>' : '') + '</span>' +
+        '<span class="tgs-an-shares">可用 ' + fmt(r.shares) + '</span>' +
+        '<span class="tgs-an-thr">' + thrHtml + '</span>' +
+        '</div>';
+    }
+    var keepTop = body.scrollTop;
+    body.innerHTML = html;
+    if (keepTop) body.scrollTop = keepTop;
+    setPager(anPagerHtml(vis.length, pages, pg, from, to));
+  }
+
+  function onAnCbChange(e) {
+    if (!anUI || anUI.running) return;
+    var cb = e.target;
+    if (!cb || cb.tagName !== 'INPUT' || cb.type !== 'checkbox') return;
+    var row = cb.closest ? cb.closest('.tgs-an-row') : null;
+    if (!row || !anUI.root.contains(row)) return;
+    var cid = row.getAttribute('data-cid');
+    var r = anUI.rowMap[cid];
+    if (!r || r.bid == null || !(r.shares > 0)) { cb.checked = false; return; }
+    var on = !!cb.checked;
+    if (on) anUI.sel[cid] = 1; else delete anUI.sel[cid];
+    if (row.classList.contains('sel') !== on) row.classList.toggle('sel', on);
+    anUI.confirming = false;
+    updateAnInfo();
+  }
+
+  function onAnRowClick(e) {
+    if (!anUI || anUI.running) return;
+    var t = e.target;
+    if (!t || !t.closest) return;
+    /* 点角色名 → 打开站点角色详情（角色交易盒，showModal 在顶层层叠，盖在面板之上），不切换勾选 */
+    var nm = t.closest('.tgsx-cname');
+    if (nm && anUI.root.contains(nm)) {
+      if (e.stopPropagation) e.stopPropagation();
+      var ncid = nm.getAttribute('data-tgsx-cid') || '';
+      if (ncid) openCharDetail(ncid);
+      return;
+    }
+    if (t.tagName === 'INPUT') return;
+    var row = t.closest('.tgs-an-row');
+    if (!row || !anUI.root.contains(row)) return;
+    var cid = row.getAttribute('data-cid');
+    var r = anUI.rowMap[cid];
+    if (!r || r.bid == null || !(r.shares > 0)) return;
+    var on = !anUI.sel[cid];
+    if (on) anUI.sel[cid] = 1; else delete anUI.sel[cid];
+    if (row.classList.contains('sel') !== on) row.classList.toggle('sel', on);
+    var cb = row.querySelector('input[type="checkbox"]');
+    if (cb && cb.checked !== on) cb.checked = on;
+    anUI.confirming = false;
+    updateAnInfo();
+  }
+
+  function updateAnInfo() {
+    if (!anUI) return;
+    var stat = anUI.root.querySelector('.tgs-an-stat');
+    var info = anUI.root.querySelector('.tgs-an-info');
+    var okBtn = anUI.root.querySelector('.tgs-an-btn.ok');
+    var selN = 0, selSh = 0, selAmt = 0;
+    var plan = anSelected();
+    for (var i = 0; i < plan.length; i++) { selN++; selSh += plan[i].shares; selAmt += plan[i].bid * plan[i].shares; }
+    var statTxt;
+    if (!anUI.loaded) statTxt = '加载持股中…';
+    else {
+      var vis = anVisible(), sellN = 0;
+      for (var v = 0; v < vis.length; v++) if (vis[v].bid != null && vis[v].shares > 0) sellN++;
+      statTxt = '符合 ' + fmt(vis.length) + ' / ' + fmt(anUI.rows.length) + ' 个 · 可卖 ' + fmt(sellN) + ' 个';
+      if (anUI.dDone < anUI.total) statTxt += ' · 读取中：盘口 ' + fmt(anUI.dDone) + ' / ' + fmt(anUI.total);
+    }
+    if (stat) setText(stat, statTxt);
+    if (info && !anUI.confirming && !anUI.running) {
+      var txt = '已选 ' + selN + ' 个 · ' + fmt(selSh) + ' 股 · 预计 ' + anMoney(selAmt);
+      if (info.textContent !== txt) info.textContent = txt;
+    }
+    if (okBtn) {
+      var dis = anUI.running || anUI.finished || anUI.phase !== 'ready' || selN === 0;
+      if (okBtn.classList.contains('disabled') !== dis) okBtn.classList.toggle('disabled', dis);
+      if (!anUI.running && !anUI.confirming && okBtn.textContent !== '确认卖出') okBtn.textContent = '确认卖出';
+    }
+  }
+
+  function openAnConfirm() {
+    if (!anUI || anUI.running || anUI.phase !== 'ready') return;
+    var plan = anSelected();
+    if (!plan.length) return;
+    var totalSh = 0, totalAmt = 0, rows = '';
+    for (var i = 0; i < plan.length; i++) { totalSh += plan[i].shares; totalAmt += plan[i].bid * plan[i].shares; }
+    for (var j = 0; j < plan.length && j < 40; j++) {
+      var r = plan[j];
+      var fueOk = r.bid >= anFuelOf(r.lv) - 1e-9;
+      var tag = fueOk ? '≥燃料价' : '低于燃料价';
+      rows += '<div>「' + escapeAttr(r.name) + '」按 <b>' + anPriceTxt(r.bid) + '</b> 卖 <b>' + fmt(r.shares) + '</b> 股 ≈ ' +
+        anMoney(r.bid * r.shares) + '（现价 ' + (r.cur != null ? anPriceTxt(r.cur) : '—') + ' · 该价买单 ' + fmt(r.bidAmt) + ' 股 · ' + tag + '）</div>';
+    }
+    if (plan.length > 40) rows += '<div style="color:#aaa">…… 其余 ' + (plan.length - 40) + ' 个（计入合计）</div>';
+    var body = anUI.root.querySelector('.tgs-an-body');
+    body.innerHTML =
+      '<div class="tgs-an-sect">确认批量卖给最高买单</div>' +
+      '<div class="tgs-an-warn">⚠ <b>提醒：现价最高买单不一定是最高买单</b> —— 这里按每个角色盘口的「最高普通买单价」定价，和「现价」（Current）不是一回事。<br>' +
+        '执行时对每个角色挂一张「该买单价」的卖单（股数 = 可用全部）：该价位买单还在就立刻成交；如果买单已被撤 / 数量不够，多出的部分会变成同价卖单挂着，不一定马上成交（可到资产记录里撤单）。</div>' +
+      '<div class="tgs-an-plan">' + rows + '</div>' +
+      '<div class="tgs-an-total">共 <b>' + plan.length + '</b> 个角色 · 合计卖出 <b>' + fmt(totalSh) + '</b> 股 · 预计 <b>' + anMoney(totalAmt) + '</b></div>';
+    var pgEl = anUI.root.querySelector('.tgs-an-pager');
+    if (pgEl) pgEl.innerHTML = '';
+    var info = anUI.root.querySelector('.tgs-an-info');
+    if (info) info.textContent = '确认后开始卖出 · 共 ' + plan.length + ' 个';
+    var okBtn = anUI.root.querySelector('.tgs-an-btn.ok');
+    if (okBtn) {
+      if (okBtn.classList.contains('disabled')) okBtn.classList.remove('disabled');
+      okBtn.textContent = '确认执行';
+    }
+    anUI.confirming = true;
+  }
+
+  function runAn() {
+    if (!anUI || anUI.running) return;
+    var plan = anSelected();
+    if (!plan.length) return;
+    var root = anUI.root;
+    anUI.running = true;
+    var body = root.querySelector('.tgs-an-body');
+    var info = root.querySelector('.tgs-an-info');
+    var okBtn = root.querySelector('.tgs-an-btn.ok');
+    var pgEl = root.querySelector('.tgs-an-pager');
+    if (pgEl) pgEl.innerHTML = '';
+    if (okBtn) {
+      if (!okBtn.classList.contains('disabled')) okBtn.classList.add('disabled');
+      okBtn.textContent = '执行中…';
+    }
+    body.innerHTML = '<div class="tgs-an-sect">卖出执行中…</div>' +
+      '<div id="tgsx-an-prog" class="tgs-an-empty">准备中…</div>';
+    var i = 0, ok = 0, fail = 0, sold = 0, got = 0, errs = [];
+    function next() {
+      if (!anUI || anUI.root !== root) return;
+      if (i >= plan.length) {
+        var msg = '卖出完成：成功 ' + ok + ' 个，失败 ' + fail + ' 个，共挂卖 ' + fmt(sold) + ' 股' +
+          (ok ? '（按挂单价约 ' + anMoney(got) + '）' : '');
+        if (errs.length) msg += '<br><span class="tgs-an-err">' + escapeAttr(errs.join('；')) + '</span>';
+        body.innerHTML = '<div class="tgs-an-sect">执行结果</div>' +
+          '<div class="tgs-an-total">' + msg + '</div>' +
+          '<div class="tgs-an-warn">提醒：现价最高买单不一定是最高买单；若该价位买单不足或被撤，未成交部分会以同价卖单挂着。</div>' +
+          '<div style="text-align:center;color:#999;font-size:11px">正在刷新持股…</div>';
+        if (info) info.textContent = '卖出完成';
+        anUI.running = false;
+        anUI.finished = true;
+        anClearDepthCache();    /* 卖完盘口肯定变了 → 清盘口缓存 */
+        state.full = null;
+        invalidateHold();
+        kickLoad(state.username, function () { refreshBar(); decorate(); });
+        setTimeout(function () { if (anUI && anUI.root === root) closeAnPanel(); }, 3500);
+        return;
+      }
+      var r = plan[i++];
+      var el = root.querySelector('#tgsx-an-prog');
+      if (el) el.textContent = '执行中 ' + i + ' / ' + plan.length + '：「' + r.name + '」按 ' + anPriceTxt(r.bid) + ' 卖 ' + fmt(r.shares) + ' 股…';
+      if (info) info.textContent = '执行中 ' + i + ' / ' + plan.length + ' · 已挂卖 ' + fmt(sold + r.shares) + ' 股…';
+      apiPost('chara/ask/' + r.cid + '/' + r.bid + '/' + r.shares, null, function (d) {
+        if (d && d.State === 0) { ok++; sold += r.shares; got += r.bid * r.shares; }
+        else { fail++; errs.push('「' + r.name + '」：' + ((d && d.Message) || '未知错误')); }
+        setTimeout(next, 350);
+      });
+    }
+    next();
+  }
+
+  /* ================= 9.8c 角色详情 · 发行价（按需读取，20261223d） =================
+     不在持股分析面板里预拉全部发行价（chara/charts 响应大，全量预拉很慢）；
+     改为打开「角色详情（角色交易盒）」时才拉当前这一个角色：
+       GET chara/charts/{cid}/{上市日期}（角色 ListedDate 的日期部分；缺省 2019-08-08）
+       → 最早一条 K 线的 Begin（四舍五入到分）= 真实发行价。
+     显示位置（幂等补挂，站点重绘后再补）：
+       · 交易盒头部信息行（现价 / 股息 / 流通 / 奖池 / 英灵殿 / 幻想乡 / 上市时间）的「上市时间」后
+         → 小标签「发行价：₵x」（.tgsx-issue-tag，data-state=load|ok|fail）；
+       · 手机端「角色详细信息」弹窗（#tg-trade-box-details-modal）的「上市时间」格后
+         → 「发行价」一格（.tgsx-issue-cell）。
+     取到后长期缓存在 localStorage tgsx_an_issue_v1（按 cid；发行价不会变），下次打开直接显示；
+     读取中显示「读取中…」，取不到显示「—」（关掉角色详情再打开会重试）。 */
+  var ISSUE_LS = 'tgsx_an_issue_v1';
+  var ISSUE_GO = 25000;        /* 单次 charts 请求兜底超时（响应大时可能要几秒） */
+  var ISSUE_RETRY = 1;         /* 失败重试次数 */
+  var issueMem = null;         /* cid -> price（内存镜像） */
+  var issuePending = {};       /* cid -> true（请求中） */
+
+  function issueCache() {
+    if (issueMem) return issueMem;
+    var o = anLsJson(ISSUE_LS);
+    issueMem = (o && typeof o === 'object') ? o : {};
+    return issueMem;
+  }
+  function issueRead(cid) {
+    var v = issueCache()[cid];
+    return (typeof v === 'number' && isFinite(v) && v > 0) ? v : null;
+  }
+  function issuePut(cid, price) {
+    price = Math.round(price * 100) / 100;
+    if (!(price > 0) || !isFinite(price)) return;
+    var m = issueCache();
+    m[cid] = price;
+    anLsSetJson(ISSUE_LS, m);
+  }
+  /* 真实发行价 = charts 日线里最早一条（Time 最小）的 Begin。数组升序返回；这里仍按 Time 找最小，容错乱序 */
+  function anFirstBegin(arr) {
+    if (!arr || !arr.length) return null;
+    var idx = -1, bt = '';
+    for (var i = 0; i < arr.length; i++) {
+      var k = arr[i];
+      if (!k || typeof k !== 'object') continue;
+      var t = String(k.Time || '');
+      if (idx < 0) { idx = i; bt = t; continue; }
+      if (t && (bt === '' || t < bt)) { idx = i; bt = t; }
+    }
+    if (idx >= 0) {
+      var p0 = Number(arr[idx].Begin);
+      if (p0 > 0 && isFinite(p0)) return p0;
+    }
+    for (var j = 0; j < arr.length; j++) {
+      var p = Number(arr[j] && arr[j].Begin);
+      if (p > 0 && isFinite(p)) return p;
+    }
+    return null;
+  }
+  function fetchIssuePrice(cid, listed, tries, cb) {
+    var done = false;
+    var guard = setTimeout(function () {
+      if (done) return;
+      done = true;
+      cb(null);
+    }, ISSUE_GO);
+    apiGet('chara/charts/' + cid + '/' + listed, function (d) {
+      if (done) return;
+      clearTimeout(guard);
+      done = true;
+      if (d && d.State === 0) {
+        if (d.Value && d.Value.length) {
+          var v = anFirstBegin(d.Value);
+          if (v != null && v > 0) { cb(Math.round(v * 100) / 100); return; }
+          cb(null); return;       /* 有返回但解析不出发行价：重试也没用 */
+        }
+        /* 空数组：可能当天没数据，重试一次（同日期） */
+      }
+      if (tries > 0) { setTimeout(function () { fetchIssuePrice(cid, listed, tries - 1, cb); }, 400); return; }
+      cb(null);
+    });
+  }
+
+  function decorateIssuePrice() {
+    var boxes = document.querySelectorAll('#tg-character-box[data-character-id], #tg-trade-box-details-modal[data-character-id]');
+    for (var i = 0; i < boxes.length; i++) {
+      var box = boxes[i];
+      var cid = parseInt(box.getAttribute('data-character-id'), 10);
+      if (!(cid > 0)) continue;
+      var isModal = box.id === 'tg-trade-box-details-modal';
+      var host = isModal ? box.querySelector('#tg-modal-listed-date') : box.querySelector('#tg-trade-box-header-details-info');
+      if (!host || !host.parentNode) continue;
+      var ld = box.querySelector('#listed-date[data-listed-date], #tg-modal-listed-date[data-listed-date]');
+      var raw = ld ? String(ld.getAttribute('data-listed-date') || '') : '';
+      var md = /^(\d{4}-\d{2}-\d{2})/.exec(raw);
+      var listed = md ? md[1] : '2019-08-08';
+      var price = issueRead(cid);
+      var failed = !!box.__tgsxIssueFail;
+      if (price == null && !failed && !issuePending[cid]) {
+        /* 只在角色详情打开时按需拉这一个；同一角色请求中不重复发 */
+        issuePending[cid] = 1;
+        (function (c, day) {
+          fetchIssuePrice(c, day, ISSUE_RETRY, function (v) {
+            delete issuePending[c];
+            if (v != null && v > 0) {
+              issuePut(c, v);
+            } else {
+              /* 失败标在当前打开着的盒子上（关掉重开会是新节点 → 自动再试） */
+              var bs = document.querySelectorAll('#tg-character-box[data-character-id="' + c + '"], #tg-trade-box-details-modal[data-character-id="' + c + '"]');
+              for (var q = 0; q < bs.length; q++) bs[q].__tgsxIssueFail = 1;
+            }
+            decorateIssuePrice();
+          });
+        })(cid, listed);
+      }
+      var st, fullTxt, tip;
+      if (price != null) {
+        st = 'ok';
+        fullTxt = '发行价：' + anPriceTxt(price);
+        tip = '真实发行价 ' + anPriceTxt(price) + '（chara/charts 上市首条 K 线的 Begin；按需读取，已长期缓存）';
+      } else if (failed) {
+        st = 'fail';
+        fullTxt = '发行价：—';
+        tip = '没能读取发行价（chara/charts 没有返回 K 线）；关掉角色详情再打开会重试';
+      } else {
+        st = 'load';
+        fullTxt = '发行价：读取中…';
+        tip = '正在读取真实发行价（chara/charts 上市首条 K 线的 Begin）…';
+      }
+      if (isModal) {
+        var cell = box.querySelector('.tgsx-issue-cell');
+        if (!cell) {
+          cell = document.createElement('div');
+          cell.className = 'tgsx-issue-cell flex flex-col gap-1 border-t border-gray-200 pt-2 dark:border-gray-700';
+          var lb = document.createElement('span');
+          lb.className = 'tgsx-issue-label text-xs text-gray-600 dark:text-gray-400';
+          lb.textContent = '发行价';
+          var vl = document.createElement('span');
+          vl.className = 'tgsx-issue-val text-sm font-medium';
+          cell.appendChild(lb); cell.appendChild(vl);
+          host.parentNode.insertBefore(cell, host.nextSibling);
+        }
+        var vEl = cell.querySelector('.tgsx-issue-val');
+        setText(vEl, fullTxt.replace(/^发行价：/, ''));
+        if (cell.getAttribute('data-state') !== st) cell.setAttribute('data-state', st);
+        if (cell.title !== tip) cell.title = tip;
+      } else {
+        var tag = host.querySelector('.tgsx-issue-tag');
+        if (!tag) {
+          tag = document.createElement('span');
+          tag.className = 'tgsx-issue-tag';
+          var anchor = host.querySelector('#listed-date');
+          if (anchor && anchor.parentNode === host) host.insertBefore(tag, anchor.nextSibling);
+          else host.appendChild(tag);
+        }
+        setText(tag, fullTxt);
+        if (tag.getAttribute('data-state') !== st) tag.setAttribute('data-state', st);
+        if (tag.title !== tip) tag.title = tip;
+      }
+    }
+  }
+
+/* ================= 9.8b 隐藏「总资产」卡片（20261223d） =================
+     站点「我的资产 / 番市首富」顶部那张总资产卡片在 #tg-home-wealth 的 Shadow DOM 里
+     （section#mine；站点每次刷新会重写 #mine.innerHTML 并重设 hidden）。
+     做法：在 shadow root 里「#mine」前面插一个小条 + 按钮「隐藏总资产 / 显示总资产」；
+     隐藏时给 #mine 加 data-tgsx-hidden="1"，并往 shadow root 追加一条自己的样式
+     #mine[data-tgsx-hidden="1"]{display:none !important}（站点重写 innerHTML 不会动这个属性）。
+     开关状态记 localStorage tgsx_wealth_hide_v1（'1' 隐藏，默认显示）；每次 sync 幂等重挂
+     （换页回来 / 宿主重建都会补上）；站点把 #mine.hidden 设 true（没登录 / 没数据）时小条也一起藏。 */
+  function syncWealthHide() {
+    var host = document.getElementById('tg-home-wealth');
+    if (!host) return;
+    var sh = null;
+    try { sh = host.shadowRoot; } catch (e) { }
+    if (!sh) return;
+    var mine = sh.querySelector('#mine');
+    if (!mine || !mine.parentNode) return;
+    var st = sh.querySelector('#tgsx-wealth-style');
+    if (!st) {
+      st = document.createElement('style');
+      st.id = 'tgsx-wealth-style';
+      st.textContent = '#mine[data-tgsx-hidden="1"]{display:none !important;}';
+      sh.appendChild(st);
+    }
+    var hidden = lsGet(LS.wealthhide, '0') === '1';
+    if (hidden) { if (mine.getAttribute('data-tgsx-hidden') !== '1') mine.setAttribute('data-tgsx-hidden', '1'); }
+    else if (mine.hasAttribute('data-tgsx-hidden')) mine.removeAttribute('data-tgsx-hidden');
+    var bar = sh.querySelector('#tgsx-wealth-bar');
+    if (!bar) {
+      bar = document.createElement('div');
+      bar.id = 'tgsx-wealth-bar';
+      bar.setAttribute('style', 'display:flex;justify-content:flex-end;align-items:center;gap:6px;margin:0 0 4px;');
+      var btn0 = document.createElement('button');
+      btn0.id = 'tgsx-wealth-btn';
+      btn0.type = 'button';
+      btn0.setAttribute('style', 'cursor:pointer;user-select:none;display:inline-flex;align-items:center;gap:4px;margin:0;padding:2px 10px;border-radius:10px;font-size:11px;line-height:1.6;font-weight:600;background:rgba(240,145,153,.14);color:#c2566a;border:1px solid rgba(240,145,153,.45);font-family:inherit;');
+      btn0.addEventListener('click', function () {
+        var now = lsGet(LS.wealthhide, '0') === '1';
+        lsSet(LS.wealthhide, now ? '0' : '1');
+        setHint(now ? '已显示总资产卡片' : '已隐藏总资产卡片（点「显示总资产」恢复）');
+        syncWealthHide();
+      });
+      bar.appendChild(btn0);
+      mine.parentNode.insertBefore(bar, mine);
+    }
+    var b = bar.querySelector('#tgsx-wealth-btn');
+    if (b) {
+      var txt = hidden ? '显示总资产' : '隐藏总资产';
+      if (b.textContent !== txt) b.textContent = txt;
+      var tip = hidden ? '点一下恢复显示总资产卡片' : '点一下隐藏上面的总资产卡片（再点「显示总资产」恢复）';
+      if (b.title !== tip) b.title = tip;
+    }
+    var disp = mine.hidden ? 'none' : 'flex';
+    if (bar.style.display !== disp) bar.style.display = disp;
   }
 
   /* ================= 9.9 圣殿详情：自动展开更多操作 + 隐藏拆除 =================
@@ -5005,7 +6055,7 @@
       document.querySelector('#tg-level-badge[title="ICO"]'));
   }
 
-  /* ICO「显示发起人」开关（20261221b）：
+  /* ICO「显示发起人」开关（20261223d）：
      按钮挂在 ICO 页签头部（`/ 最多资金` 标题后面），切换 .tgsx-ico-org 小标 /
      .tgsx-ico-org-line 头部行 的显示与隐藏；状态存 tgsx_ico_org_v1（默认开，'0' 关）。
      站点每次 setState 会整块换掉头部节点，所以按钮按幂等重挂、点击走文档级捕获监听
@@ -5201,13 +6251,454 @@
         else sideEl.classList.add('tgsx-sf-rel');
         if (!blk.classList.contains('tgsx-tlink-sf')) blk.classList.add('tgsx-tlink-sf');
         /* 左侧块贴着卡片左缘：小标必须向右伸进卡面，沿用「右锚点往左伸」会被
-           #tg-temple-link-left 的 overflow-hidden 裁掉（20261221b 修 32,000 被遮） */
+           #tg-temple-link-left 的 overflow-hidden 裁掉（20261223d 修 32,000 被遮） */
         var isLeft = sideEl.id === 'tg-temple-link-left';
         if (isLeft && !blk.classList.contains('tgsx-tlink-l')) blk.classList.add('tgsx-tlink-l');
         if (!isLeft && blk.classList.contains('tgsx-tlink-l')) blk.classList.remove('tgsx-tlink-l');
         markSfHost(blk, n2);
       }
     }
+  }
+
+
+
+/* ================= 9.95 LINK 联名卡：左右互换（20261223d） =================
+     个人页（/rakuen/home「我的资产」页签 #tg-rakuen-home-assets-tab、/user/ 页 #tg-user-tinygrail 的 #tg-temple-link；旧版 .link_list 的 .chara_link）
+     每张 LINK 卡右下角贴一颗小按钮（.tgsx-swapbtn）：点一下把左右两半对调，再点换回来。
+     偏好存本地 LS.linkswap（[{k:'小#大', left:'左角色id'}]，按角色对记忆），角色详情页的 LINK 卡
+     也按同一份偏好显示（名字 / 边框色 / data-* / 画面一起换，点哪半开哪座塔）。
+     新版画面是 <canvas>（逐帧重画）：搬节点不搬像素，动画跟着走；<img> / 背景图则只换 src / backgroundImage。
+     站点整块重绘会换掉节点 → 缓存首次看到的「自然顺序」当基准，节点不认识时把当前当新的自然顺序。
+     小圣杯工具箱若也记着这一对（tgtk:linkswap:v1）以它的记录为准（同向显示、不跟它翻）；点我们的按钮时
+     把工具箱那一对同步成同一个左角色；工具箱的换序键已经贴在同一张卡上时不自建按钮（不叠两颗）。 */
+  var TGSX_SWAP_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" ' +
+    'stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+    '<path d="M3.6 8.4h13.2"/><path d="M13.9 5.3l3.1 3.1-3.1 3.1"/>' +
+    '<path d="M20.4 15.6H7.2"/><path d="M10.1 12.5l-3.1 3.1 3.1 3.1"/></svg>';
+  function linkSwapList() {
+    try {
+      var v = JSON.parse(lsGet(LS.linkswap, '[]') || '[]');
+      return Object.prototype.toString.call(v) === '[object Array]' ? v : [];
+    } catch (e) { return []; }
+  }
+  function linkSwapSave(list) { lsSet(LS.linkswap, JSON.stringify(list)); }
+  function linkPairKey(a, b) {
+    var x = String(a || ''), y = String(b || '');
+    if (!/^\d+$/.test(x) || !/^\d+$/.test(y) || x === y) return '';
+    return x < y ? x + '#' + y : y + '#' + x;
+  }
+  function linkSwapWant(a, b) {
+    var k = linkPairKey(a, b);
+    if (!k) return '';
+    var list = linkSwapList();
+    for (var i = 0; i < list.length; i++) {
+      if (list[i] && list[i].k === k) return String(list[i].left || '');
+    }
+    return '';
+  }
+  /* 小圣杯工具箱的换序偏好（只读）：它管着这一对时返回它记的「左角色 id」 */
+  function linkToolboxPref(a, b) {
+    var k = linkPairKey(a, b);
+    if (!k) return '';
+    try {
+      var v = JSON.parse(lsGet('tgtk:linkswap:v1', '[]') || '[]');
+      if (Object.prototype.toString.call(v) === '[object Array]') {
+        for (var i = 0; i < v.length; i++) {
+          if (v[i] && v[i].k === k) return String(v[i].left || '');
+        }
+      }
+    } catch (e) { }
+    return '';
+  }
+  /* 记「希望谁在左边」：把当前右边换到左边；工具箱若也记着这一对，改成同一个左角色 */
+  function linkSwapToggle(leftCid, rightCid) {
+    var k = linkPairKey(leftCid, rightCid);
+    if (!k) return false;
+    var newLeft = String(rightCid), list = linkSwapList(), out = [], i;
+    for (i = 0; i < list.length; i++) { if (list[i] && list[i].k !== k) out.push(list[i]); }
+    out.push({ k: k, left: newLeft });
+    linkSwapSave(out);
+    try {
+      var tv = JSON.parse(lsGet('tgtk:linkswap:v1', '[]') || '[]');
+      if (Object.prototype.toString.call(tv) === '[object Array]') {
+        var has = false, o2 = [];
+        for (i = 0; i < tv.length; i++) { if (tv[i] && tv[i].k === k) has = true; }
+        if (has) {
+          for (i = 0; i < tv.length; i++) { if (tv[i] && tv[i].k !== k) o2.push(tv[i]); }
+          o2.push({ k: k, left: newLeft });
+          lsSet('tgtk:linkswap:v1', JSON.stringify(o2));
+        }
+      }
+    } catch (e) { }
+    return true;
+  }
+  /* 个人 LINK 页才有换序按钮：新版 = #tg-user-tinygrail 的「N 组连接」；旧版 = .link_list */
+  function linkIsPersonal(card) {
+    try {
+      if (card.closest('#tg-user-tinygrail')) return true;
+      if (card.closest('#tg-rakuen-home-assets-tab')) return true;   /* 20261223d：/rakuen/home「我的资产」页签（2.3.x） */
+      if (card.closest('.link_list')) return true;
+    } catch (e) { }
+    return false;
+  }
+  /* 读一张 LINK 卡的两半：当前左右两半节点 + 角色 id + 内层（边框色） */
+  function linkSwapSides(card, kind) {
+    if (kind === 'new') {
+      var L = card.querySelector('#tg-temple-link-left');
+      var R = card.querySelector('#tg-temple-link-right');
+      if (!L || !R) return null;
+      return {
+        L: L, R: R,
+        cidL: String(L.getAttribute('data-character-id') || ''),
+        cidR: String(R.getAttribute('data-character-id') || ''),
+        iL: L.firstElementChild, iR: R.firstElementChild
+      };
+    }
+    var oL = card.querySelector('.left');
+    var oR = card.querySelector('.right');
+    if (!oL || !oR) return null;
+    var cidOf = function (el) {
+      var c = el.querySelector('.card');
+      return c ? String(c.getAttribute('data-id') || '').split('_')[0] : '';
+    };
+    return { L: oL, R: oR, cidL: cidOf(oL), cidR: cidOf(oR), iL: oL.firstElementChild, iR: oR.firstElementChild };
+  }
+  function linkSwapNameSpans(card, kind) {
+    if (kind === 'new') {
+      var nm = card.querySelector('#tg-temple-link-names');
+      return nm ? nm.querySelectorAll('span') : [];
+    }
+    /* 旧版 renderLink 把「A」×「B」放在 .chara_link 的兄弟节点 .content 里，直接查 card 查不到 */
+    var cn = null;
+    try { cn = (card.parentElement && card.parentElement.querySelector('.content')) || null; } catch (e) { cn = null; }
+    if (!cn) cn = card.querySelector('.content');
+    return cn ? cn.querySelectorAll('span') : [];
+  }
+  /* 新版那半张卡里的塔图是 <canvas> 画的：找真正承载画面的那块（没尺寸的不算） */
+  function linkSwapCanvasOf(el) {
+    if (!el) return null;
+    try {
+      var c = el.querySelector('canvas');
+      if (c && c.width && c.height) return c;
+    } catch (e) { }
+    return null;
+  }
+  /* 两张画布互换位置（搬节点不搬像素：站点逐帧重画，拷像素会被下一帧盖回去） */
+  function linkSwapCanvasNodes(cvA, cvB) {
+    try {
+      if (!cvA || !cvB || cvA === cvB || !cvA.parentNode || !cvB.parentNode) return false;
+      var doc = cvA.ownerDocument || document;
+      var mark = doc.createComment('tgsx-swap');
+      cvA.parentNode.insertBefore(mark, cvA);
+      cvB.parentNode.insertBefore(cvA, cvB);
+      mark.parentNode.replaceChild(cvB, mark);
+      return true;
+    } catch (e) { return false; }
+  }
+  /* 认不出图片元素时的兜底：两半的子节点整块互换 */
+  function linkSwapHalfContents(L, R) {
+    try {
+      if (!L || !R || L === R) return false;
+      var doc = L.ownerDocument || document;
+      var a = Array.prototype.slice.call(L.childNodes), b = Array.prototype.slice.call(R.childNodes), i;
+      var frag = doc.createDocumentFragment();
+      for (i = 0; i < a.length; i++) frag.appendChild(a[i]);
+      for (i = 0; i < b.length; i++) L.appendChild(b[i]);
+      R.appendChild(frag);
+      return true;
+    } catch (e) { return false; }
+  }
+  var LINK_SWAP_ATTRS = ['data-character-id', 'data-user-id', 'data-name'];
+  function linkReadAttrs(el) {
+    var out = {};
+    if (!el) return out;
+    for (var i = 0; i < LINK_SWAP_ATTRS.length; i++) {
+      var v = el.getAttribute(LINK_SWAP_ATTRS[i]);
+      if (v != null) out[LINK_SWAP_ATTRS[i]] = v;
+    }
+    return out;
+  }
+  function linkWriteAttrs(el, attrs) {
+    if (!el || !attrs) return;
+    for (var i = 0; i < LINK_SWAP_ATTRS.length; i++) {
+      var k = LINK_SWAP_ATTRS[i], v = attrs[k];
+      if (v == null) continue;
+      if (el.getAttribute(k) !== v) el.setAttribute(k, v);
+    }
+  }
+  function linkSwapClassName(el, a, b) {
+    if (!el || !el.classList) return;
+    if (el.classList.contains(a)) { el.classList.remove(a); el.classList.add(b); return; }
+    if (!el.classList.contains(b)) el.classList.add(b);
+  }
+  var LINK_SWAP_BORDER = ['border-top-color', 'border-bottom-color', 'border-left-color', 'border-right-color'];
+  /* 按偏好把一张 LINK 卡换成「要的样子」；所有写入都是「值不同才写」，重复执行不产生新变动 */
+  function applyLinkSwap(card, kind) {
+    if (!card) return;
+    var s = linkSwapSides(card, kind);
+    if (!s || !s.cidL || !s.cidR) return;
+
+    if (kind === 'new') {
+      if (!card.__tgsxLink) {
+        var sp0 = linkSwapNameSpans(card, 'new');
+        var bL = '', bR = '';
+        try {
+          var w = (card.ownerDocument && card.ownerDocument.defaultView) || window;
+          if (s.iL) bL = w.getComputedStyle(s.iL).borderTopColor || '';
+          if (s.iR) bR = w.getComputedStyle(s.iR).borderTopColor || '';
+        } catch (e0) { }
+        var imL0 = s.L.querySelector('img'), imR0 = s.R.querySelector('img');
+        /* 自然时两半内层的行内边框色（站点用 Tailwind 类上色时为空 → 换回来时移除行内值即可） */
+        var bIn0 = function (el) {
+          var o = { top: '', bottom: '', left: '', right: '' };
+          if (!el || !el.style) return o;
+          o.top = el.style.borderTopColor || ''; o.bottom = el.style.borderBottomColor || '';
+          o.left = el.style.borderLeftColor || ''; o.right = el.style.borderRightColor || '';
+          return o;
+        };
+        card.__tgsxLink = {
+          /* 自然顺序（站点刚渲染出来的样子）——所有判断都拿它当基准，
+             否则换过一次之后按当前 DOM 再算就会来回翻 */
+          cidL: s.cidL, cidR: s.cidR,
+          aL: linkReadAttrs(s.L), aR: linkReadAttrs(s.R),
+          cvL: linkSwapCanvasOf(s.L), cvR: linkSwapCanvasOf(s.R),
+          vL: s.L.firstElementChild, vR: s.R.firstElementChild,
+          srcL: imL0 ? String(imL0.getAttribute('src') || '') : '',
+          srcR: imR0 ? String(imR0.getAttribute('src') || '') : '',
+          ssL: imL0 ? String(imL0.getAttribute('srcset') || '') : '',
+          ssR: imR0 ? String(imR0.getAttribute('srcset') || '') : '',
+          dsL: imL0 ? String(imL0.getAttribute('data-src') || '') : '',
+          dsR: imR0 ? String(imR0.getAttribute('data-src') || '') : '',
+          alL: imL0 ? String(imL0.getAttribute('alt') || '') : '',
+          alR: imR0 ? String(imR0.getAttribute('alt') || '') : '',
+          bgL: s.iL ? (s.iL.style.backgroundImage || '') : '',
+          bgR: s.iR ? (s.iR.style.backgroundImage || '') : '',
+          bL: bL, bR: bR, ibL: bIn0(s.iL), ibR: bIn0(s.iR),
+          n1: sp0 && sp0.length >= 2 ? sp0[0].textContent : '',
+          n2: sp0 && sp0.length >= 2 ? sp0[1].textContent : ''
+        };
+      }
+      var nat = card.__tgsxLink;
+      /* 工具箱若也记着这一对（tgtk:linkswap:v1），以它的记录为准（点我们的键时会把两边同步成同一个）；
+         都没记 = 站点自然顺序 */
+      var want = linkToolboxPref(nat.cidL, nat.cidR) || linkSwapWant(nat.cidL, nat.cidR);
+      var need = want === nat.cidR;
+      var cvL = linkSwapCanvasOf(s.L) || nat.cvL;
+      var cvR = linkSwapCanvasOf(s.R) || nat.cvR;
+      if (cvL && cvR && cvL !== cvR) {
+        /* 站点重绘会连 canvas 节点一起换掉：当前节点既不是 L 的也不是 R 的 → 把当前当新的自然顺序 */
+        var knownCv = (cvL === nat.cvL && cvR === nat.cvR) || (cvL === nat.cvR && cvR === nat.cvL);
+        if (!knownCv) { nat.cvL = cvL; nat.cvR = cvR; }
+        var isSwapped = cvL === nat.cvR && cvR === nat.cvL;
+        if (need !== isSwapped) linkSwapCanvasNodes(cvL, cvR);
+      } else {
+        /* 两半里没有画布（<img> 或背景图）：只换「图片内容」，容器（挂着站点斜切/位移样式）不动 */
+        var imL = s.L.querySelector('img'), imR = s.R.querySelector('img');
+        if (imL && imR) {
+          var curSrcL = String(imL.getAttribute('src') || ''), curSrcR = String(imR.getAttribute('src') || '');
+          var knownS = (curSrcL === nat.srcL && curSrcR === nat.srcR) || (curSrcL === nat.srcR && curSrcR === nat.srcL);
+          if (!knownS) { nat.srcL = curSrcL; nat.srcR = curSrcR; }
+          var wSrcL = need ? nat.srcR : nat.srcL, wSrcR = need ? nat.srcL : nat.srcR;
+          if (imL.getAttribute('src') !== wSrcL) imL.setAttribute('src', wSrcL);
+          if (imR.getAttribute('src') !== wSrcR) imR.setAttribute('src', wSrcR);
+          /* 懒加载 / 高分屏 / 说明文字一起换，否则 src 换了站点又按 data-src 画回来 */
+          var optKeys = ['srcset', 'data-src', 'alt'], natKeys = ['ssL', 'ssR', 'dsL', 'dsR', 'alL', 'alR'];
+          for (var q = 0; q < optKeys.length; q++) {
+            var kk = optKeys[q], keyL = natKeys[q * 2], keyR = natKeys[q * 2 + 1];
+            var kl = nat[keyL] || '', kr = nat[keyR] || '';
+            var ca = String(imL.getAttribute(kk) || ''), cb = String(imR.getAttribute(kk) || '');
+            var kn = (ca === kl && cb === kr) || (ca === kr && cb === kl);
+            if (!kn) { kl = ca; kr = cb; nat[keyL] = ca; nat[keyR] = cb; }
+            var wA = need ? kr : kl, wB = need ? kl : kr;
+            if (String(imL.getAttribute(kk) || '') !== wA) imL.setAttribute(kk, wA);
+            if (String(imR.getAttribute(kk) || '') !== wB) imR.setAttribute(kk, wB);
+          }
+        } else {
+          var bgOf = function (half) {
+            var all = half.querySelectorAll('*');
+            for (var i = 0; i < all.length; i++) {
+              var st = all[i].style && all[i].style.backgroundImage;
+              if (st && st !== 'none') return all[i];
+            }
+            return null;
+          };
+          var eL = bgOf(s.L), eR = bgOf(s.R);
+          if (eL && eR) {
+            var vL = eL.style.backgroundImage || '', vR = eR.style.backgroundImage || '';
+            var knownB = (vL === nat.bgL && vR === nat.bgR) || (vL === nat.bgR && vR === nat.bgL);
+            if (!knownB) { nat.bgL = vL; nat.bgR = vR; }
+            var wbL = need ? nat.bgR : nat.bgL, wbR = need ? nat.bgL : nat.bgR;
+            if (eL.style.backgroundImage !== wbL) eL.style.backgroundImage = wbL;
+            if (eR.style.backgroundImage !== wbR) eR.style.backgroundImage = wbR;
+          } else {
+            var cL = s.L.firstElementChild, cR = s.R.firstElementChild;
+            if (cL && cR && cL !== cR) {
+              var knownC = (cL === nat.vL && cR === nat.vR) || (cL === nat.vR && cR === nat.vL);
+              if (!knownC) { nat.vL = cL; nat.vR = cR; }
+              var swappedC = cL === nat.vR && cR === nat.vL;
+              if (need !== swappedC) linkSwapHalfContents(s.L, s.R);
+            } else {
+              var putBg = function (el, v) { if (v && el && el.style.backgroundImage !== v) el.style.backgroundImage = v; };
+              putBg(s.L, need ? nat.bgR : nat.bgL);
+              putBg(s.R, need ? nat.bgL : nat.bgR);
+            }
+          }
+        }
+      }
+      /* 属性跟着一起换：不然画面是 B、点开却是 A */
+      linkWriteAttrs(s.L, need ? nat.aR : nat.aL);
+      linkWriteAttrs(s.R, need ? nat.aL : nat.aR);
+      /* 上面可能把两半的子节点整体搬过，边框要贴到「现在的」图片容器上 */
+      var iL = s.L.firstElementChild || s.iL, iR = s.R.firstElementChild || s.iR;
+      var setBd = function (el, c) {
+        if (!el) return;
+        if (c) {
+          if (el.style.borderTopColor !== c) el.style.borderTopColor = c;
+          if (el.style.borderBottomColor !== c) el.style.borderBottomColor = c;
+          if (el.style.borderLeftColor !== c) el.style.borderLeftColor = c;
+          if (el.style.borderRightColor !== c) el.style.borderRightColor = c;
+        } else {
+          for (var bi = 0; bi < LINK_SWAP_BORDER.length; bi++) el.style.removeProperty(LINK_SWAP_BORDER[bi]);
+        }
+      };
+      var restBd = function (el, orig) {
+        if (!el || !el.style) return;
+        var keys = ['top', 'bottom', 'left', 'right'], props = LINK_SWAP_BORDER;
+        for (var ri = 0; ri < keys.length; ri++) {
+          var ov = orig ? orig[keys[ri]] : '';
+          var cur = el.style.getPropertyValue(props[ri]);
+          if (ov) { if (cur !== ov) el.style.setProperty(props[ri], ov); }
+          else if (cur) el.style.removeProperty(props[ri]);
+        }
+      };
+      if (need) { setBd(iL, nat.bR); setBd(iR, nat.bL); }
+      else { restBd(iL, nat.ibL); restBd(iR, nat.ibR); }
+      var sp = linkSwapNameSpans(card, 'new');
+      if (sp && sp.length >= 2 && nat.n1 && nat.n2) {
+        var w1 = need ? nat.n2 : nat.n1, w2 = need ? nat.n1 : nat.n2;
+        if (sp[0].textContent !== w1) sp[0].textContent = w1;
+        if (sp[1].textContent !== w2) sp[1].textContent = w2;
+      }
+      /* 只在真的变化时写属性，免得每轮都产生 mutation 再把观察器叫醒 */
+      if (need) {
+        if (card.getAttribute('data-tgsx-swapped') !== '1') card.setAttribute('data-tgsx-swapped', '1');
+      } else if (card.hasAttribute('data-tgsx-swapped')) {
+        card.removeAttribute('data-tgsx-swapped');
+      }
+      return;
+    }
+
+    /* 旧版：对调 left/right 布局类（图片留在原节点，点哪张打开哪张）；名字 / data-id 跟着换 */
+    if (!card.__tgsxLinkO) {
+      var spO0 = linkSwapNameSpans(card, 'old');
+      card.__tgsxLinkO = {
+        nL: s.cidL, nR: s.cidR,
+        t1: spO0 && spO0.length >= 2 ? spO0[0].textContent : '',
+        t2: spO0 && spO0.length >= 2 ? spO0[1].textContent : '',
+        d1: spO0 && spO0.length >= 2 ? (spO0[0].getAttribute('data-id') || '') : '',
+        d2: spO0 && spO0.length >= 2 ? (spO0[1].getAttribute('data-id') || '') : ''
+      };
+    }
+    var natO = card.__tgsxLinkO;
+    if (!natO.nL || !natO.nR) return;
+    var wantO = linkToolboxPref(natO.nL, natO.nR) || linkSwapWant(natO.nL, natO.nR);
+    var needO = wantO === natO.nR;
+    var desired = needO ? natO.nR : natO.nL;
+    if (s.cidL !== desired) {
+      linkSwapClassName(s.L, 'left', 'right');
+      linkSwapClassName(s.R, 'right', 'left');
+    }
+    var spO = linkSwapNameSpans(card, 'old');
+    if (spO && spO.length >= 2 && natO.t1 && natO.t2) {
+      var v1 = needO ? natO.t2 : natO.t1, v2 = needO ? natO.t1 : natO.t2;
+      if (spO[0].textContent !== v1) spO[0].textContent = v1;
+      if (spO[1].textContent !== v2) spO[1].textContent = v2;
+      if (natO.d1 && natO.d2) {
+        var id1 = needO ? natO.d2 : natO.d1, id2 = needO ? natO.d1 : natO.d2;
+        if (spO[0].getAttribute('data-id') !== id1) spO[0].setAttribute('data-id', id1);
+        if (spO[1].getAttribute('data-id') !== id2) spO[1].setAttribute('data-id', id2);
+      }
+    }
+    var flagO = needO ? '1' : '0';
+    if (card.getAttribute('data-tgsx-swapped') !== flagO) card.setAttribute('data-tgsx-swapped', flagO);
+  }
+
+  /* 换序按钮：只在个人 LINK 页出现，贴卡片右下角；工具箱的 .tgtk-swapbtn 已在这张卡上就不叠 */
+  function ensureLinkSwapBtn(card, kind) {
+    if (!linkIsPersonal(card)) {
+      if (card.__tgsxSwapBtn) {
+        try { if (card.__tgsxSwapBtn.parentNode) card.__tgsxSwapBtn.parentNode.removeChild(card.__tgsxSwapBtn); } catch (e0) { }
+        card.__tgsxSwapBtn = null;
+      }
+      return;
+    }
+    var btn = card.__tgsxSwapBtn;
+    if (btn && btn.isConnected) return;
+    var s = linkSwapSides(card, kind);
+    if (!s || !s.cidL || !s.cidR) return;
+    var host = kind === 'new' ? card.parentElement : ((card.closest && card.closest('.link.item')) || card.parentElement);
+    if (!host) return;
+    try {
+      var w = (host.ownerDocument && host.ownerDocument.defaultView) || window;
+      if (w.getComputedStyle(host).position === 'static') host.style.position = 'relative';
+    } catch (e1) { host.style.position = 'relative'; }
+    host.classList.add('tgsx-linkwrap');
+    var tb = null;
+    try { tb = host.querySelector('.tgtk-swapbtn'); } catch (e2) { tb = null; }
+    if (tb) { card.__tgsxSwapBtn = null; return; }
+    btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'tgsx-swapbtn';
+    btn.title = '交换这两座 LINK 圣殿的左右顺序（本地记忆，角色页同步生效）';
+    btn.innerHTML = TGSX_SWAP_SVG;
+    btn.addEventListener('click', function (e) {
+      if (e) { e.preventDefault(); e.stopPropagation(); }
+      var cur = linkSwapSides(card, kind);
+      if (!cur || !cur.cidL || !cur.cidR) return;
+      if (!linkSwapToggle(cur.cidL, cur.cidR)) return;
+      linkPass();
+      setHint('已交换 LINK 顺序（角色页同步生效）', 3000);
+    });
+    host.appendChild(btn);
+    card.__tgsxSwapBtn = btn;
+  }
+
+  /* 每轮：给所有 LINK 卡应用换序偏好、补换序按钮（角色详情页的 LINK 卡只应用、不出按钮） */
+  function linkPass() {
+    var news = document.querySelectorAll('#tg-temple-link');
+    for (var i = 0; i < news.length; i++) {
+      applyLinkSwap(news[i], 'new');
+      ensureLinkSwapBtn(news[i], 'new');
+    }
+    var olds = document.querySelectorAll('.chara_link');
+    for (var j = 0; j < olds.length; j++) {
+      applyLinkSwap(olds[j], 'old');
+      ensureLinkSwapBtn(olds[j], 'old');
+    }
+  }
+  var linkPassBusy = false;
+  var linkPassRaf = 0;
+  /* DOM 一变当场同步补一轮（比 120ms 防抖的 sync 早，React 重绘不会看到换序闪回去），下一帧再兜一轮；
+     全部写入「值不同才写」，第二轮不会再产生 mutation，不自激 */
+  function linkPassSoon() {
+    if (linkPassBusy) return;
+    linkPassBusy = true;
+    try { linkPass(); } catch (e0) { }
+    linkPassBusy = false;
+    if (linkPassRaf) return;
+    if (typeof requestAnimationFrame !== 'function') return;
+    try {
+      linkPassRaf = requestAnimationFrame(function () {
+        linkPassRaf = 0;
+        if (linkPassBusy) return;
+        linkPassBusy = true;
+        try { linkPass(); } catch (e1) { }
+        linkPassBusy = false;
+      });
+    } catch (e2) { }
+  }
+  function decorateLinkSwap() {
+    try { linkPass(); } catch (e0) { }
   }
 
   /* ================= 10. 主循环 ================= */
@@ -5228,6 +6719,10 @@
       decorateDuel();
       decorateIco();
       decorateTradeStar();
+      decorateIssuePrice();
+      syncAnBtn();
+      syncWealthHide();
+      decorateLinkSwap();
       if (state.mutTime && !state.mutT && !anyDialogOpen()) refreshAfterMut();
     } catch (e) {
       /* 站点结构变了也不能把页面搞崩 */
@@ -5237,6 +6732,7 @@
   }
 
   function scheduleSync() {
+    try { linkPassSoon(); } catch (eL0) { }
     if (syncT) return;
     syncT = setTimeout(function () {
       syncT = null;
@@ -5301,6 +6797,14 @@
       '.tgsx-sfbar .tgsx-sfb-lv.on i{color:#fff;}',
       '.tgsx-sfbar .tgsx-sfb-lv.off{opacity:.4;}',
       '.tgsx-sfbar .tgsx-sfb-note{font-size:10px;color:#bbb;padding:4px 6px;}',
+      '.tgsx-sfbar .tgsx-sfb-minbox{display:inline-flex;align-items:center;gap:3px;font-size:12px;color:#666;padding:2px 8px;border-radius:9px;background:rgba(0,0,0,.05);white-space:nowrap;}',
+      '.tgsx-sfbar .tgsx-sfb-minbox.on{background:rgba(240,145,153,.16);color:#b04a52;}',
+      '.tgsx-sfbar .tgsx-sfb-min{width:62px;padding:2px 5px;border:1px solid #e5d5d7;border-radius:7px;font-size:12px;outline:none;text-align:center;background:transparent;color:inherit;}',
+      '.tgsx-sfbar .tgsx-sfb-min:focus{border-color:#F09199;}',
+      '.tgsx-sfbar .tgsx-sfb-minunit{font-size:11px;color:#999;}',
+      'html[data-theme="dark"] .tgsx-sfbar .tgsx-sfb-minbox{background:rgba(255,255,255,.08);color:#c9c9d4;}',
+      'html[data-theme="dark"] .tgsx-sfbar .tgsx-sfb-minbox.on{background:rgba(196,86,106,.3);color:#ffb3bb;}',
+      'html[data-theme="dark"] .tgsx-sfbar .tgsx-sfb-min{background:#24262e;color:#ddd;border-color:#4a4d57;}',
       '.tgsx-sfp{margin-left:8px;color:#b07a20;font-weight:600;}',
       '.tgsx-popname{cursor:pointer;text-decoration:underline dotted rgba(240,145,153,.8);text-underline-offset:3px;}',
       '.tgsx-popname:hover{color:#e95690;text-decoration-style:solid;}',
@@ -5542,7 +7046,108 @@
       'html[data-theme="dark"] .tgsx-sfmark{background:rgba(20,24,34,.88);color:#ffd57a;}',
       'html[data-theme="dark"] .tgsx-sfmark.zero{color:#9aa0ad;}',
       'html[data-theme="dark"] .tgsx-sfmark.hi{color:#3a2a00;background:#ffd24d;}',
-      '.tgsx-sf-rel{position:relative;}'
+      '.tgsx-sf-rel{position:relative;}',
+      '.tgsx-swapbtn{cursor:pointer;user-select:none;box-sizing:border-box;position:absolute;right:0;bottom:0;z-index:6;'
+      + 'display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;padding:2px;margin:0;'
+      + 'border-radius:5px;border:1px solid rgba(212,86,142,.55);background:rgba(255,255,255,.9);color:#d4568e;}',
+      '.tgsx-swapbtn:hover{background:#d4568e;border-color:#d4568e;color:#fff;}',
+      '.tgsx-swapbtn svg{width:15px;height:15px;display:block;}',
+      '.tgsx-linkwrap{position:relative;}',
+      'html[data-theme="dark"] .tgsx-swapbtn{background:rgba(38,43,54,.92);color:#ffb3cf;border-color:rgba(255,179,207,.5);}',
+      'html[data-theme="dark"] .tgsx-swapbtn:hover{background:#d4568e;border-color:#d4568e;color:#fff;}',
+/* 20261223d：资产明细标题右边的「持股分析」按钮（flex 里 margin-right:auto → 紧贴标题，把「红包记录」推最右） */
+      '.tgsx-an-btn{cursor:pointer;user-select:none;display:inline-flex;align-items:center;margin-right:auto;padding:1px 10px;border-radius:10px;font-size:11px;line-height:1.6;font-weight:600;white-space:nowrap;background:rgba(240,145,153,.14);color:#b0565f;border:1px solid rgba(240,145,153,.4);transition:all .15s;}',
+      '.tgsx-an-btn:hover{background:#F09199;color:#fff;border-color:#F09199;}',
+      '.tgsx-an-btn.on{background:#F09199;color:#fff;border-color:#F09199;box-shadow:0 1px 4px rgba(240,145,153,.45);}',
+      'html[data-theme="dark"] .tgsx-an-btn{background:rgba(240,145,153,.16);color:#ffb3bb;border-color:rgba(240,145,153,.45);}',
+      'html[data-theme="dark"] .tgsx-an-btn:hover{background:#c4566a;color:#fff;border-color:#c4566a;}',
+      'html[data-theme="dark"] .tgsx-an-btn.on{background:#c4566a;color:#fff;border-color:#c4566a;}',
+      /* 20261223d：角色名可点（一键献祭 / 持股分析列表里点名字看角色详情） */
+      '.tgsx-cname{cursor:pointer;text-decoration:underline dotted rgba(240,145,153,.8);text-underline-offset:3px;}',
+      '.tgsx-cname:hover{color:#e95690;text-decoration-style:solid;}',
+      'html[data-theme="dark"] .tgsx-cname:hover{color:#ff9ab0;}',
+      /* 20261223d：角色详情 · 发行价（交易盒头部信息行里的标签） */
+      '.tgsx-issue-tag{display:inline-flex;align-items:center;border-radius:4px;background:#f3f4f6;padding:2px 6px;font-size:12px;line-height:1.5;white-space:nowrap;}',
+      'html[data-theme="dark"] .tgsx-issue-tag{background:#1f2937;}',
+      /* 20261223d：持股分析 · 卖给最高买单 面板（风格同一键献祭；标题栏可拖动、分页条、读取中占位） */
+      '#tgsx-anpop{position:fixed;inset:0;z-index:2147483100;background:rgba(0,0,0,.34);display:flex;align-items:center;justify-content:center;}',
+      '#tgsx-anpop .tgs-an-box{width:860px;max-width:calc(100vw - 36px);max-height:86vh;display:flex;flex-direction:column;background:#fff;border-radius:14px;overflow:hidden;box-shadow:0 18px 60px rgba(0,0,0,.32);font-size:12.5px;color:#333;}',
+      '#tgsx-anpop .tgs-an-head{display:flex;align-items:center;justify-content:space-between;padding:12px 16px;font-weight:700;font-size:14px;background:linear-gradient(90deg,#fdeef0,#fff);border-bottom:1px solid #f3e3e6;cursor:move;user-select:none;-webkit-user-select:none;}',
+      '#tgsx-anpop .tgs-an-grip{color:#d9b3b7;font-size:13px;margin-right:8px;letter-spacing:-2px;flex:none;}',
+      '#tgsx-anpop .tgs-an-title{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}',
+      '#tgsx-anpop .tgs-an-dragtip{margin-left:8px;font-weight:400;font-size:11px;color:#c2a3a8;}',
+      '#tgsx-anpop .tgs-an-close{cursor:pointer;color:#999;font-size:18px;line-height:1;flex:none;padding-left:8px;}',
+      '#tgsx-anpop .tgs-an-sub{padding:9px 16px;color:#888;font-size:11.5px;line-height:1.6;background:#fcf7f8;}',
+      '#tgsx-anpop .tgs-an-alert{color:#d24545;}',
+      '#tgsx-anpop .tgs-an-flt{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:10px 16px 6px;font-size:12px;color:#666;}',
+      '#tgsx-anpop .tgs-an-chip{cursor:pointer;user-select:none;padding:4px 14px;border-radius:12px;background:rgba(240,145,153,.12);color:#b0565f;border:1px solid rgba(240,145,153,.45);font-weight:600;}',
+      '#tgsx-anpop .tgs-an-chip.on{background:#F09199;color:#fff;border-color:#F09199;}',
+      '#tgsx-anpop .tgs-an-minbox{display:inline-flex;align-items:center;gap:3px;font-size:12px;color:#666;padding:2px 9px;border-radius:12px;background:rgba(0,0,0,.05);white-space:nowrap;}',
+      '#tgsx-anpop .tgs-an-minbox.on{background:rgba(240,145,153,.16);color:#b04a52;}',
+      '#tgsx-anpop .tgs-an-min{width:84px;padding:2px 5px;border:1px solid #e5d5d7;border-radius:7px;font-size:12px;outline:none;text-align:center;background:transparent;color:inherit;}',
+      '#tgsx-anpop .tgs-an-min:focus{border-color:#F09199;}',
+      '#tgsx-anpop .tgs-an-minunit{font-size:11px;color:#999;}',
+      '#tgsx-anpop .tgs-an-stat{margin-left:auto;color:#888;font-size:11.5px;}',
+      '#tgsx-anpop .tgs-an-bar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:4px 16px 8px;font-size:11.5px;color:#888;}',
+      '#tgsx-anpop .tgs-an-btn{cursor:pointer;user-select:none;padding:4px 12px;border-radius:10px;background:rgba(240,145,153,.14);color:#b0565f;border:1px solid rgba(240,145,153,.45);font-weight:600;}',
+      '#tgsx-anpop .tgs-an-btn:hover{background:#F09199;color:#fff;}',
+      '#tgsx-anpop .tgs-an-btn.disabled{opacity:.45;pointer-events:none;}',
+      '#tgsx-anpop .tgs-an-body{flex:1;overflow-y:auto;padding:2px 10px 8px;min-height:160px;}',
+      '#tgsx-anpop .tgs-an-empty{padding:26px 0;text-align:center;color:#999;}',
+      '#tgsx-anpop .tgs-an-row{display:flex;align-items:center;gap:9px;padding:7px 8px;border-bottom:1px dashed #f2e6e8;cursor:pointer;border-radius:8px;}',
+      '#tgsx-anpop .tgs-an-row:hover{background:rgba(240,145,153,.07);}',
+      '#tgsx-anpop .tgs-an-row.sel{background:rgba(240,145,153,.14);}',
+      '#tgsx-anpop .tgs-an-row.nobid{opacity:.55;cursor:default;}',
+      '#tgsx-anpop .tgs-an-row.err{opacity:.55;cursor:default;}',
+      '#tgsx-anpop .tgs-an-row.wait{opacity:.62;cursor:default;}',
+      '#tgsx-anpop .tgs-an-name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600;}',
+      '#tgsx-anpop .tgs-an-name small{font-weight:400;color:#999;}',
+      '#tgsx-anpop .tgs-an-name small.st{color:#b04a52;}',
+      '#tgsx-anpop .tgs-an-meta{color:#3d8fc9;font-size:11.5px;white-space:nowrap;}',
+      '#tgsx-anpop .tgs-an-meta b{color:#d24545;}',
+      '#tgsx-anpop .tgs-an-meta i{font-style:normal;color:#999;font-size:11px;}',
+      '#tgsx-anpop .tgs-an-row.nobid .tgs-an-meta b,#tgsx-anpop .tgs-an-row.err .tgs-an-meta b,#tgsx-anpop .tgs-an-row.wait .tgs-an-meta b{color:#999;}',
+      '#tgsx-anpop .tgs-an-shares{color:#666;font-size:11.5px;white-space:nowrap;}',
+      '#tgsx-anpop .tgs-an-thr{display:inline-flex;flex-direction:column;gap:1px;font-size:11px;white-space:nowrap;min-width:118px;text-align:right;}',
+      '#tgsx-anpop .tgs-an-thr i{font-style:normal;color:#aaa;}',
+      '#tgsx-anpop .tgs-an-thr i.yes{color:#3cb371;}',
+      '#tgsx-anpop .tgs-an-thr i.no{color:#c9a0a4;}',
+      '#tgsx-anpop .tgs-an-pager{display:flex;align-items:center;justify-content:center;gap:10px;padding:5px 16px 8px;font-size:11.5px;color:#888;}',
+      '#tgsx-anpop .tgs-an-pager:empty{display:none;}',
+      '#tgsx-anpop .tgs-an-pgbtn{cursor:pointer;user-select:none;padding:3px 12px;border-radius:10px;background:rgba(240,145,153,.14);color:#b0565f;border:1px solid rgba(240,145,153,.45);font-weight:600;}',
+      '#tgsx-anpop .tgs-an-pgbtn:hover{background:#F09199;color:#fff;}',
+      '#tgsx-anpop .tgs-an-pgbtn.disabled{opacity:.4;pointer-events:none;}',
+      '#tgsx-anpop .tgs-an-pginfo{color:#888;}',
+      '#tgsx-anpop .tgs-an-foot{display:flex;align-items:center;gap:9px;padding:10px 16px;border-top:1px solid #f3e3e6;background:#fdfafb;}',
+      '#tgsx-anpop .tgs-an-info{flex:1;color:#666;font-size:12px;}',
+      '#tgsx-anpop .tgs-an-foot .tgs-an-btn.ok{background:#F09199;color:#fff;border-color:#F09199;}',
+      '#tgsx-anpop .tgs-an-sect{padding:10px 6px 6px;font-weight:700;color:#b0565f;}',
+      '#tgsx-anpop .tgs-an-warn{margin:4px 6px 8px;padding:9px 11px;border-radius:9px;background:#fff6e8;border:1px solid #f3d9ae;color:#a4681f;font-size:11.5px;line-height:1.7;}',
+      '#tgsx-anpop .tgs-an-plan{padding:0 6px;font-size:11.5px;line-height:1.9;max-height:34vh;overflow-y:auto;}',
+      '#tgsx-anpop .tgs-an-plan b{color:#d24545;}',
+      '#tgsx-anpop .tgs-an-total{padding:10px 6px;font-size:12.5px;color:#666;}',
+      '#tgsx-anpop .tgs-an-total b{color:#d24545;}',
+      '#tgsx-anpop .tgs-an-err{color:#d24545;font-size:11px;}',
+      'html[data-theme="dark"] #tgsx-anpop .tgs-an-box{background:#2b2b2b;color:#eee;}',
+      'html[data-theme="dark"] #tgsx-anpop .tgs-an-head{background:linear-gradient(90deg,#3a2a2e,#2b2b2b);border-color:#4a3a3e;}',
+      'html[data-theme="dark"] #tgsx-anpop .tgs-an-grip{color:#7a5f63;}',
+      'html[data-theme="dark"] #tgsx-anpop .tgs-an-dragtip{color:#9a8084;}',
+      'html[data-theme="dark"] #tgsx-anpop .tgs-an-sub{background:#262626;color:#b3a8c4;}',
+      'html[data-theme="dark"] #tgsx-anpop .tgs-an-alert{color:#ff8a8a;}',
+      'html[data-theme="dark"] #tgsx-anpop .tgs-an-row{border-color:#3a3a3a;}',
+      'html[data-theme="dark"] #tgsx-anpop .tgs-an-name small{color:#9a91a8;}',
+      'html[data-theme="dark"] #tgsx-anpop .tgs-an-meta{color:#6cb6e8;}',
+      'html[data-theme="dark"] #tgsx-anpop .tgs-an-meta b{color:#ff9aa2;}',
+      'html[data-theme="dark"] #tgsx-anpop .tgs-an-shares{color:#c9c9d4;}',
+      'html[data-theme="dark"] #tgsx-anpop .tgs-an-thr i.no{color:#8a7a80;}',
+      'html[data-theme="dark"] #tgsx-anpop .tgs-an-thr i.yes{color:#57c98a;}',
+      'html[data-theme="dark"] #tgsx-anpop .tgs-an-pgbtn{background:rgba(196,86,106,.25);color:#ffb3bb;border-color:rgba(240,145,153,.45);}',
+      'html[data-theme="dark"] #tgsx-anpop .tgs-an-pgbtn:hover{background:#c4566a;color:#fff;}',
+      'html[data-theme="dark"] #tgsx-anpop .tgs-an-foot{background:#262626;border-color:#4a3a3e;}',
+      'html[data-theme="dark"] #tgsx-anpop .tgs-an-warn{background:#3a2f20;border-color:#6a5230;color:#e8b06a;}',
+      'html[data-theme="dark"] #tgsx-anpop .tgs-an-minbox{background:rgba(255,255,255,.08);color:#c9c9d4;}',
+      'html[data-theme="dark"] #tgsx-anpop .tgs-an-minbox.on{background:rgba(196,86,106,.3);color:#ffb3bb;}',
+      'html[data-theme="dark"] #tgsx-anpop .tgs-an-min{background:#24262e;color:#ddd;border-color:#4a4d57;}'
     ].join('\n');
     (document.head || document.documentElement).appendChild(st);
   }
@@ -5631,6 +7236,17 @@
       setHint(state.icoOrg ? '已显示 ICO 发起人' : '已隐藏 ICO 发起人', 3000);
     }, true);
 
+    /* 20261223d 资产明细旁的「持股分析」按钮：捕获阶段接住（站点整块重绘会换掉节点，不能直接绑按钮） */
+    document.addEventListener('click', function (e) {
+      var t = e.target;
+      var abtn = t && t.closest ? t.closest('#tgsx-an-btn') : null;
+      if (!abtn) return;
+      e.stopPropagation();
+      if (e.stopImmediatePropagation) e.stopImmediatePropagation();
+      e.preventDefault();
+      if (anUI) closeAnPanel(); else startAn();
+    }, true);
+
     /* 站点的渲染是「整块 innerHTML 重刷」型的，用 MutationObserver 跟着走 */
     try {
       var mo = new MutationObserver(function () { scheduleSync(); });
@@ -5658,7 +7274,7 @@
     setTimeout(sync, 300);
     setTimeout(sync, 1200);
 
-    console.log('[圣殿增强] 已启动（ICO 发起人 · 角色详情别人塔星之力 · build ' + VERSION + '）');
+    console.log('[圣殿增强] 已启动（ICO 发起人 · 角色详情别人塔星之力 · 持股分析·卖给最高买单 · build ' + VERSION + '）');
   }
 
   /* 调试 / 测试口（不覆盖同名对象，别的脚本也可以读） */
@@ -5686,6 +7302,7 @@
   window.__tgsx.decoratePop = decoratePop;
   window.__tgsx.decoratePopRows = decoratePopRows;
   window.__tgsx.popActive = popActive;
+  window.__tgsx.popFilterOn = popFilterOn;
   window.__tgsx.kickPopReload = kickPopReload;
   window.__tgsx.version = VERSION;
   window.__tgsx.installTransport = installTransport;
@@ -5726,6 +7343,27 @@
   window.__tgsx.openSacConfirm = openSacConfirm;
   window.__tgsx.runSac = runSac;
   window.__tgsx.closeSacPanel = closeSacPanel;
+  window.__tgsx.AN_FUEL = AN_FUEL;
+  window.__tgsx.AN_PAGE_SIZE = AN_PAGE_SIZE;
+  window.__tgsx.anFirstBegin = anFirstBegin;
+  window.__tgsx.anFuelOf = anFuelOf;
+  window.__tgsx.anBestBid = anBestBid;
+  window.__tgsx.anRowPass = anRowPass;
+  window.__tgsx.anVisible = anVisible;
+  window.__tgsx.anSelected = anSelected;
+  window.__tgsx.syncAnBtn = syncAnBtn;
+  window.__tgsx.startAn = startAn;
+  window.__tgsx.openAnPanel = openAnPanel;
+  window.__tgsx.closeAnPanel = closeAnPanel;
+  window.__tgsx.buildAnRows = buildAnRows;
+  window.__tgsx.loadAnDepth = loadAnDepth;
+  window.__tgsx.updateAnInfo = updateAnInfo;
+  window.__tgsx.openAnConfirm = openAnConfirm;
+  window.__tgsx.runAn = runAn;
+  window.__tgsx.anClearDepthCache = anClearDepthCache;
+  window.__tgsx.decorateIssuePrice = decorateIssuePrice;
+  window.__tgsx.issueRead = issueRead;
+  window.__tgsx.syncWealthHide = syncWealthHide;
   window.__tgsx.openLvInfo = openLvInfo;
   window.__tgsx.syncLvPanel = syncLvPanel;
   window.__tgsx.buildLvPanel = buildLvPanel;
@@ -5764,6 +7402,16 @@
   window.__tgsx.sfShowOn = sfShowOn;
   window.__tgsx.parseSfTitle = parseSfTitle;
   window.__tgsx.decorateTradeStar = decorateTradeStar;
+  window.__tgsx.LINK_SWAP_KEY = LS.linkswap;
+  window.__tgsx.linkPairKey = linkPairKey;
+  window.__tgsx.linkSwapList = linkSwapList;
+  window.__tgsx.linkSwapWant = linkSwapWant;
+  window.__tgsx.linkSwapToggle = linkSwapToggle;
+  window.__tgsx.linkSwapSides = linkSwapSides;
+  window.__tgsx.applyLinkSwap = applyLinkSwap;
+  window.__tgsx.ensureLinkSwapBtn = ensureLinkSwapBtn;
+  window.__tgsx.linkPass = linkPass;
+  window.__tgsx.decorateLinkSwap = decorateLinkSwap;
 
   if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', boot);
