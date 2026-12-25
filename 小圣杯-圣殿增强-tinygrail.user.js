@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         小圣杯 · 圣殿增强（TinyGrail 站内版）
 // @namespace    tgs.temple.tinygrail
-// @version      20261223d
+// @version      20261225a
 // @updateURL    https://cdn.jsdelivr.net/gh/vvvvvveeeef/bgm-tinygrail-enhancer@main/%E5%B0%8F%E5%9C%A3%E6%9D%AF-%E5%9C%A3%E6%AE%BF%E5%A2%9E%E5%BC%BA-tinygrail.user.js
 // @downloadURL  https://cdn.jsdelivr.net/gh/vvvvvveeeef/bgm-tinygrail-enhancer@main/%E5%B0%8F%E5%9C%A3%E6%9D%AF-%E5%9C%A3%E6%AE%BF%E5%A2%9E%E5%BC%BA-tinygrail.user.js
 // @description  在 tinygrail.com「我的资产 → 圣殿」页签上加上：折叠工具条 / 等级筛选（Lv + ST1/ST2/ST3）/ 受损排序 / 显示贡献 / 贡献排序 / 精炼排序 / 等级信息面板 / 一键补塔 / 一键献祭 / 显示幻想乡 / 幻想乡排序 / 详情展开（打开单座圣殿自动展开更多操作并隐藏拆除）/ 刷新 / 圣殿搜索；站内用星光碎片 / 虚空道标 / 混沌魔方 / 星之力 / 精炼 / 献祭 / 拆除改动圣殿后自动清缓存并温和刷新（原卡片就地改数，不闪不跳滚动）；「星光碎片」选目标弹窗加多选批量充能（预览可补点数与目标塔缺口）/ 角色等级（Lv + ST1/ST2/ST3）/ 现价（Current）与价格排序 / ≥ 持股数输入框（只显示持股数 ≥ 输入数字的角色）/ 点击角色名看角色详情；「资产记录」弹窗的我的买单 / 我的卖单显示我的委托价与现价、按我的价格排序、统计超过 n 天的笔数与冻结资金 / 股数，并支持一键撤回；「圣殿对战」结算页 / 对战牌面点角色名看角色详情（角色交易盒）/ ICO 标出发起人（首页 ICO 页签 / ICO 盒子 / 我的资产 ICO / 收藏·搜索 ico 卡片；ICO 页签头部的「显示发起人」按钮可切换显隐）/ 角色详情（角色交易盒）标出别人塔贡献的星之力（含 LINK 联名塔两侧，随「显示贡献」开关） / 角色详情按需显示该角色的真实发行价（打开角色详情才拉 chara/charts，长期缓存，不在持股分析里预拉） / LINK 联名卡左右互换（个人 LINK 页每张卡右下角贴换序按钮，本机记忆，角色详情页的 LINK 卡同步） / 资产明细旁的「持股分析」按钮（按各角色盘口最高普通买单价从高到低排列我的持股，可按 ≥ 燃料价 / ≥ 输入买单价筛选（含等于），勾选后批量挂卖单卖给最高买单，提醒「现价最高买单不一定是最高买单」；一键献祭与持股分析列表点角色名可看角色详情）
@@ -31,7 +31,7 @@
   window.__tgsxTemple = true;
 
   /* ================= 0. 常量 ================= */
-  var VERSION = '20261223d';
+  var VERSION = '20261225a';
   var API = 'https://tinygrail.com/api/';
   var CHUNK = 500;              /* 一次拉 500 条：稳妥，翻页偏移不会错位 */
   var MAX_PAGES = 60;           /* 安全上限：3 万座 */
@@ -866,6 +866,11 @@
     var out = [];
     for (var i = 0; i < all.length; i++) {
       var t = all[i];
+      /* 角色详情（交易盒）的固定资产列表也长这样（#tg-temple + 一条 @塔主 .tg-link + 外层 grid），
+         但那里不是「我的资产 → 圣殿」列表：排除，免得面板角标 / 排序 / 数据回写误伤它。
+         20261225a：之前「显示贡献」会在固定资产卡片底部再贴一个用错数据的 .tgsx-tag（与右上正确的
+         .tgsx-sfmark 重复，且同角色多座塔全显示同一个数），就是漏排这里造成的。 */
+      if (t.closest && t.closest('#tg-trade-box-temple, #tg-trade-box-temple-list')) continue;
       var wrap = t.parentElement;
       if (!wrap) continue;
       var grid = wrap.parentElement;
@@ -1149,7 +1154,16 @@
     return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
   }
 
+  function clearTradeBoxTags() {
+    /* 固定资产卡片里不再挂面板角标；把以前误加的 .tgsx-tags 一并清掉 */
+    var els = document.querySelectorAll('#tg-trade-box-temple .tgsx-tags, #tg-trade-box-temple-list .tgsx-tags');
+    for (var i = 0; i < els.length; i++) {
+      if (els[i].parentNode) els[i].parentNode.removeChild(els[i]);
+    }
+  }
+
   function decorate() {
+    clearTradeBoxTags();
     var cards = templeCards();
     for (var i = 0; i < cards.length; i++) {
       var t = cards[i].t;
@@ -1204,7 +1218,7 @@
   var pop = {
     level: 0,           /* 0 不限 / -1~-3 ST1~3 / 1..20 Lv */
     priceSort: 0,       /* 0 原状 / 1 低→高 / -1 高→低 */
-    minAmt: 0,          /* ≥ 持股数筛选：0 = 不限（20261223d） */
+    minAmt: 0,          /* ≥ 持股数筛选：0 = 不限（20261225a） */
     key: '',            /* 缓存属于哪个用户名（与 state.username 对不上就不认） */
     items: null,
     map: null,
@@ -2795,11 +2809,32 @@
     });
   }
 
-  function avaHtml(it) {
+  /* 头像地址统一走站点自己的镜像 CDN（20261225a 修头像加载不出）：
+     站点原图有两类——lain.bgm.tv 的 Bangumi 头像 / tinygrail.oss 的 OSS 头像；
+     OSS 直连会 403，lain 直连也不稳，站点页面一律经 https://tinygrail.mange.cn/ 代理：
+       lain.bgm.tv/…（可带 r/400/）→ tinygrail.mange.cn/bgm/…
+       tinygrail.oss…/avatar/xx.jpg → tinygrail.mange.cn/avatar/xx.jpg!w120
+       /avatar/xx.jpg → tinygrail.mange.cn/avatar/xx.jpg!w120
+       api.bgm.tv/v0/characters/{id}/image?type=small → tinygrail.mange.cn/bgm/character/{id}/small.jpg
+     没有头像时用站点默认头像（同样走镜像），避免空白 / 破图。 */
+  var AVA_CDN = 'https://tinygrail.mange.cn/';
+  var AVA_OSS_RE = /^https?:\/\/tinygrail\.oss-cn-hangzhou\.aliyuncs\.com\//i;
+  var AVA_BGM_RE = /^(?:https?:)?\/\/lain\.bgm\.tv\/((?:r\/[1-9]\d{1,3}\/)?pic\/(?:crt|user|cover)\/(?:[\w-]{1,32}\/){1,6}[\w-]{1,160}\.(?:jpe?g|png|gif|webp))(?:[?#].*)?$/i;
+  function avaUrl(it) {
     var src = String((it && it.Icon) || '');
-    if (src.indexOf('//') === 0) src = 'https:' + src;
-    else if (src && src.charAt(0) === '/') src = 'https://tinygrail.com' + src;
-    return '<img class="tgsx-ava" src="' + escapeAttr(src) + '" alt="" loading="lazy" onerror="this.style.visibility=\'hidden\'">';
+    if (!src) return AVA_CDN + 'bgm/pic/user/l/icon.jpg';
+    var m = src.match(/^https?:\/\/api\.bgm\.tv\/v0\/characters\/([1-9]\d{0,8})\/image\?type=small$/);
+    if (m) return AVA_CDN + 'bgm/character/' + m[1] + '/small.jpg';
+    if (AVA_BGM_RE.test(src)) return AVA_CDN + 'bgm/' + src.replace(AVA_BGM_RE, '$1');
+    if (AVA_OSS_RE.test(src)) return AVA_CDN + src.replace(AVA_OSS_RE, '') + '!w120';
+    if (src.indexOf('/avatar') === 0) return AVA_CDN + src.replace(/^\/+/, '') + '!w120';
+    if (src.indexOf('//') === 0) return 'https:' + src;
+    if (src.charAt(0) === '/') return 'https://tinygrail.com' + src;
+    return src;
+  }
+  function avaHtml(it) {
+    var src = avaUrl(it);
+    return '<img class="tgsx-ava" src="' + escapeAttr(src) + '" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" onerror="this.style.visibility=\'hidden\'">';
   }
   function closeAnyPanel() {
     try { closeFixPanel(); } catch (e) { }
@@ -3664,7 +3699,7 @@
     if (!sacUI) return;
     var t = e.target;
     if (!t || !t.closest) return;
-    /* 20261223d：点角色名 → 打开站点角色详情（角色交易盒），不切换勾选 */
+    /* 20261225a：点角色名 → 打开站点角色详情（角色交易盒），不切换勾选 */
     var nm = t.closest('.tgsx-cname');
     if (nm && sacUI.root.contains(nm)) {
       if (e.stopPropagation) e.stopPropagation();
@@ -3800,7 +3835,7 @@
     next();
   }
 
-/* ================= 9.8 持股分析 · 卖给最高买单（20261223d） =================
+/* ================= 9.8 持股分析 · 卖给最高买单（20261225a） =================
      入口：「我的资产」页「资产明细」标题右边按钮 #tgsx-an-btn（syncAnBtn 幂等重挂）。
      面板 #tgsx-anpop（标题栏可拖动，位置记 localStorage；双击标题栏复位）：
        · 我的持股（UserAmount > 0）逐个拉 chara/depth/{cid}（并发 10，失败重试 1 次）→ 取「最高普通买单价」：
@@ -4597,7 +4632,7 @@
     next();
   }
 
-  /* ================= 9.8c 角色详情 · 发行价（按需读取，20261223d） =================
+  /* ================= 9.8c 角色详情 · 发行价（按需读取，20261225a） =================
      不在持股分析面板里预拉全部发行价（chara/charts 响应大，全量预拉很慢）；
      改为打开「角色详情（角色交易盒）」时才拉当前这一个角色：
        GET chara/charts/{cid}/{上市日期}（角色 ListedDate 的日期部分；缺省 2019-08-08）
@@ -4756,7 +4791,7 @@
     }
   }
 
-/* ================= 9.8b 隐藏「总资产」卡片（20261223d） =================
+/* ================= 9.8b 隐藏「总资产」卡片（20261225a） =================
      站点「我的资产 / 番市首富」顶部那张总资产卡片在 #tg-home-wealth 的 Shadow DOM 里
      （section#mine；站点每次刷新会重写 #mine.innerHTML 并重设 hidden）。
      做法：在 shadow root 里「#mine」前面插一个小条 + 按钮「隐藏总资产 / 显示总资产」；
@@ -6055,7 +6090,7 @@
       document.querySelector('#tg-level-badge[title="ICO"]'));
   }
 
-  /* ICO「显示发起人」开关（20261223d）：
+  /* ICO「显示发起人」开关（20261225a）：
      按钮挂在 ICO 页签头部（`/ 最多资金` 标题后面），切换 .tgsx-ico-org 小标 /
      .tgsx-ico-org-line 头部行 的显示与隐藏；状态存 tgsx_ico_org_v1（默认开，'0' 关）。
      站点每次 setState 会整块换掉头部节点，所以按钮按幂等重挂、点击走文档级捕获监听
@@ -6251,7 +6286,7 @@
         else sideEl.classList.add('tgsx-sf-rel');
         if (!blk.classList.contains('tgsx-tlink-sf')) blk.classList.add('tgsx-tlink-sf');
         /* 左侧块贴着卡片左缘：小标必须向右伸进卡面，沿用「右锚点往左伸」会被
-           #tg-temple-link-left 的 overflow-hidden 裁掉（20261223d 修 32,000 被遮） */
+           #tg-temple-link-left 的 overflow-hidden 裁掉（20261225a 修 32,000 被遮） */
         var isLeft = sideEl.id === 'tg-temple-link-left';
         if (isLeft && !blk.classList.contains('tgsx-tlink-l')) blk.classList.add('tgsx-tlink-l');
         if (!isLeft && blk.classList.contains('tgsx-tlink-l')) blk.classList.remove('tgsx-tlink-l');
@@ -6262,7 +6297,7 @@
 
 
 
-/* ================= 9.95 LINK 联名卡：左右互换（20261223d） =================
+/* ================= 9.95 LINK 联名卡：左右互换（20261225a） =================
      个人页（/rakuen/home「我的资产」页签 #tg-rakuen-home-assets-tab、/user/ 页 #tg-user-tinygrail 的 #tg-temple-link；旧版 .link_list 的 .chara_link）
      每张 LINK 卡右下角贴一颗小按钮（.tgsx-swapbtn）：点一下把左右两半对调，再点换回来。
      偏好存本地 LS.linkswap（[{k:'小#大', left:'左角色id'}]，按角色对记忆），角色详情页的 LINK 卡
@@ -6336,7 +6371,7 @@
   function linkIsPersonal(card) {
     try {
       if (card.closest('#tg-user-tinygrail')) return true;
-      if (card.closest('#tg-rakuen-home-assets-tab')) return true;   /* 20261223d：/rakuen/home「我的资产」页签（2.3.x） */
+      if (card.closest('#tg-rakuen-home-assets-tab')) return true;   /* 20261225a：/rakuen/home「我的资产」页签（2.3.x） */
       if (card.closest('.link_list')) return true;
     } catch (e) { }
     return false;
@@ -7055,21 +7090,21 @@
       '.tgsx-linkwrap{position:relative;}',
       'html[data-theme="dark"] .tgsx-swapbtn{background:rgba(38,43,54,.92);color:#ffb3cf;border-color:rgba(255,179,207,.5);}',
       'html[data-theme="dark"] .tgsx-swapbtn:hover{background:#d4568e;border-color:#d4568e;color:#fff;}',
-/* 20261223d：资产明细标题右边的「持股分析」按钮（flex 里 margin-right:auto → 紧贴标题，把「红包记录」推最右） */
+/* 20261225a：资产明细标题右边的「持股分析」按钮（flex 里 margin-right:auto → 紧贴标题，把「红包记录」推最右） */
       '.tgsx-an-btn{cursor:pointer;user-select:none;display:inline-flex;align-items:center;margin-right:auto;padding:1px 10px;border-radius:10px;font-size:11px;line-height:1.6;font-weight:600;white-space:nowrap;background:rgba(240,145,153,.14);color:#b0565f;border:1px solid rgba(240,145,153,.4);transition:all .15s;}',
       '.tgsx-an-btn:hover{background:#F09199;color:#fff;border-color:#F09199;}',
       '.tgsx-an-btn.on{background:#F09199;color:#fff;border-color:#F09199;box-shadow:0 1px 4px rgba(240,145,153,.45);}',
       'html[data-theme="dark"] .tgsx-an-btn{background:rgba(240,145,153,.16);color:#ffb3bb;border-color:rgba(240,145,153,.45);}',
       'html[data-theme="dark"] .tgsx-an-btn:hover{background:#c4566a;color:#fff;border-color:#c4566a;}',
       'html[data-theme="dark"] .tgsx-an-btn.on{background:#c4566a;color:#fff;border-color:#c4566a;}',
-      /* 20261223d：角色名可点（一键献祭 / 持股分析列表里点名字看角色详情） */
+      /* 20261225a：角色名可点（一键献祭 / 持股分析列表里点名字看角色详情） */
       '.tgsx-cname{cursor:pointer;text-decoration:underline dotted rgba(240,145,153,.8);text-underline-offset:3px;}',
       '.tgsx-cname:hover{color:#e95690;text-decoration-style:solid;}',
       'html[data-theme="dark"] .tgsx-cname:hover{color:#ff9ab0;}',
-      /* 20261223d：角色详情 · 发行价（交易盒头部信息行里的标签） */
+      /* 20261225a：角色详情 · 发行价（交易盒头部信息行里的标签） */
       '.tgsx-issue-tag{display:inline-flex;align-items:center;border-radius:4px;background:#f3f4f6;padding:2px 6px;font-size:12px;line-height:1.5;white-space:nowrap;}',
       'html[data-theme="dark"] .tgsx-issue-tag{background:#1f2937;}',
-      /* 20261223d：持股分析 · 卖给最高买单 面板（风格同一键献祭；标题栏可拖动、分页条、读取中占位） */
+      /* 20261225a：持股分析 · 卖给最高买单 面板（风格同一键献祭；标题栏可拖动、分页条、读取中占位） */
       '#tgsx-anpop{position:fixed;inset:0;z-index:2147483100;background:rgba(0,0,0,.34);display:flex;align-items:center;justify-content:center;}',
       '#tgsx-anpop .tgs-an-box{width:860px;max-width:calc(100vw - 36px);max-height:86vh;display:flex;flex-direction:column;background:#fff;border-radius:14px;overflow:hidden;box-shadow:0 18px 60px rgba(0,0,0,.32);font-size:12.5px;color:#333;}',
       '#tgsx-anpop .tgs-an-head{display:flex;align-items:center;justify-content:space-between;padding:12px 16px;font-weight:700;font-size:14px;background:linear-gradient(90deg,#fdeef0,#fff);border-bottom:1px solid #f3e3e6;cursor:move;user-select:none;-webkit-user-select:none;}',
@@ -7236,7 +7271,7 @@
       setHint(state.icoOrg ? '已显示 ICO 发起人' : '已隐藏 ICO 发起人', 3000);
     }, true);
 
-    /* 20261223d 资产明细旁的「持股分析」按钮：捕获阶段接住（站点整块重绘会换掉节点，不能直接绑按钮） */
+    /* 20261225a 资产明细旁的「持股分析」按钮：捕获阶段接住（站点整块重绘会换掉节点，不能直接绑按钮） */
     document.addEventListener('click', function (e) {
       var t = e.target;
       var abtn = t && t.closest ? t.closest('#tgsx-an-btn') : null;
@@ -7361,6 +7396,7 @@
   window.__tgsx.openAnConfirm = openAnConfirm;
   window.__tgsx.runAn = runAn;
   window.__tgsx.anClearDepthCache = anClearDepthCache;
+  window.__tgsx.avaUrl = avaUrl;
   window.__tgsx.decorateIssuePrice = decorateIssuePrice;
   window.__tgsx.issueRead = issueRead;
   window.__tgsx.syncWealthHide = syncWealthHide;
